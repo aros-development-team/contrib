@@ -4606,7 +4606,7 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosclipboard.h SDL3-3.4.12.aros/src/vi
 diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosevents.c SDL3-3.4.12.aros/src/video/aros/SDL_arosevents.c
 --- SDL3-3.4.12/src/video/aros/SDL_arosevents.c	1970-01-01 00:00:00.000000000 +0000
 +++ SDL3-3.4.12.aros/src/video/aros/SDL_arosevents.c	2026-07-28 12:08:21.795632800 +0000
-@@ -0,0 +1,931 @@
+@@ -0,0 +1,952 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -4719,6 +4719,17 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosevents.c SDL3-3.4.12.aros/src/video
 +    if (sdlwin) {
 +        bool state = (m->Code & IECODE_UP_PREFIX) ? false : true;
 +        int button = AROS_GetButton(m->Code & ~(IECODE_UP_PREFIX));
++
++        /* SDL reports a button at the last pointer position it was told
++           about. Outside relative mode the message carries the position at
++           the time of the click (window coordinates, IDCMP_DELTAMOVE off):
++           report it first, so a click is not placed at a stale position or,
++           when events are handled late, at where the pointer is now. */
++        if (!SDL_GetRelativeMouseMode()) {
++            struct Window *w = m->IDCMPWindow;
++            SDL_SendMouseMotion(0, data->window, 0, false,
++                                m->MouseX - w->BorderLeft, m->MouseY - w->BorderTop);
++        }
 +
 +        globalMouseState.buttonPressed[button] = state;
 +
@@ -4876,6 +4887,14 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosevents.c SDL3-3.4.12.aros/src/video
 +    globalMouseState.x = s->MouseX;
 +    globalMouseState.y = s->MouseY;
 +
++    /* A move from before the last change of the mouse mode carries a window
++       position where a delta is expected, or the reverse. */
++    if (m->Seconds < data->videodata->mousemode_secs
++        || (m->Seconds == data->videodata->mousemode_secs
++            && m->Micros <= data->videodata->mousemode_micros)) {
++        return;
++    }
++
 +    if (SDL_GetRelativeMouseMode()) {
 +        if (data->first_deltamove) {
 +            data->first_deltamove = 0;
@@ -4883,9 +4902,11 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosevents.c SDL3-3.4.12.aros/src/video
 +        }
 +        SDL_SendMouseMotion(0, data->window, 0, true, m->MouseX, m->MouseY);
 +    } else {
-+    	//struct Screen *s = data->win->WScreen;
-+        int x = (s->MouseX - data->win->LeftEdge - data->win->BorderLeft);
-+        int y = (s->MouseY - data->win->TopEdge - data->win->BorderTop);
++        /* Each reported position is the one the pointer had when that
++           message was queued, not where the pointer is when the message is
++           handled. */
++        int x = m->MouseX - data->win->BorderLeft;
++        int y = m->MouseY - data->win->BorderTop;
 +        SDL_SendMouseMotion(0, data->window, 0, false, x, y);
 +    }
 +}
@@ -6758,7 +6779,7 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosmodes.h SDL3-3.4.12.aros/src/video/
 diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosmouse.c SDL3-3.4.12.aros/src/video/aros/SDL_arosmouse.c
 --- SDL3-3.4.12/src/video/aros/SDL_arosmouse.c	1970-01-01 00:00:00.000000000 +0000
 +++ SDL3-3.4.12.aros/src/video/aros/SDL_arosmouse.c	2026-07-28 12:08:21.815798104 +0000
-@@ -0,0 +1,375 @@
+@@ -0,0 +1,380 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -7045,6 +7066,11 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosmouse.c SDL3-3.4.12.aros/src/video/
 +	ForeachNode(&data->windowlist, wd)
 +		if (wd->win)
 +			ModifyIDCMP(wd->win, (wd->win->IDCMPFlags | or_mask) & and_mask);
++
++	/* Moves that are already queued keep the meaning of the old mode
++	   (window positions or deltas). AROS_MouseMove drops the moves that
++	   are not newer than this time. */
++	CurrentTime(&data->mousemode_secs, &data->mousemode_micros);
 +
 +	return true;
 +}
@@ -8276,7 +8302,7 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosvideo.c SDL3-3.4.12.aros/src/video/
 diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosvideo.h SDL3-3.4.12.aros/src/video/aros/SDL_arosvideo.h
 --- SDL3-3.4.12/src/video/aros/SDL_arosvideo.h	1970-01-01 00:00:00.000000000 +0000
 +++ SDL3-3.4.12.aros/src/video/aros/SDL_arosvideo.h	2026-07-28 12:08:21.825662107 +0000
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,98 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -8362,6 +8388,8 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosvideo.h SDL3-3.4.12.aros/src/video/
 +	BYTE FullScreen;
 +	BYTE vsyncEnabled;
 +	
++	/* When relative mouse mode was last switched (Intuition's time) */
++	ULONG mousemode_secs, mousemode_micros;
 +} SDL_VideoData;
 +
 +/* SDL functions */
@@ -8376,7 +8404,7 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosvideo.h SDL3-3.4.12.aros/src/video/
 diff -ruN SDL3-3.4.12/src/video/aros/SDL_aroswindow.c SDL3-3.4.12.aros/src/video/aros/SDL_aroswindow.c
 --- SDL3-3.4.12/src/video/aros/SDL_aroswindow.c	1970-01-01 00:00:00.000000000 +0000
 +++ SDL3-3.4.12.aros/src/video/aros/SDL_aroswindow.c	2026-07-28 12:08:21.827328507 +0000
-@@ -0,0 +1,1033 @@
+@@ -0,0 +1,1035 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -8898,7 +8926,9 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_aroswindow.c SDL3-3.4.12.aros/src/video
 +			}
 +
 +			data->win->UserPort = &vd->WinPort;
-+			ModifyIDCMP(data->win, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | IDCMP_DELTAMOVE | IDCMP_MOUSEBUTTONS | IDCMP_REFRESHWINDOW | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW | IDCMP_CHANGEWINDOW | IDCMP_GADGETUP | IDCMP_MENUPICK);
++			/* Deltas only in relative mode (AROS_SetRelativeMouseMode toggles
++			   the flag); otherwise messages carry window positions. */
++			ModifyIDCMP(data->win, IDCMP_CLOSEWINDOW | IDCMP_RAWKEY | IDCMP_MOUSEMOVE | (SDL_GetRelativeMouseMode() ? IDCMP_DELTAMOVE : 0) | IDCMP_MOUSEBUTTONS | IDCMP_REFRESHWINDOW | IDCMP_ACTIVEWINDOW | IDCMP_INACTIVEWINDOW | IDCMP_CHANGEWINDOW | IDCMP_GADGETUP | IDCMP_MENUPICK);
 +
 +			data->curr_x = data->win->LeftEdge;
 +			data->curr_y = data->win->TopEdge;
