@@ -1,0 +1,84 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+#
+# Only gettext-runtime/intl is built. It is a package of its own inside the
+# tarball (its own configure, config.h.in and bundled gnulib) and produces
+# libintl.a; the rest of gettext is the msgfmt/xgettext tools, which belong on
+# the build host, not on AROS.
+#
+# As with iconv, the library is kept in the contrib SDK rather than in
+# AROS_DEVELOPER/include|lib: a libintl.h on the default include path is what
+# a GNU configure script probes to decide that NLS is available, which breaks
+# the native toolchain builds. Code that wants it has to use
+# AROS_CONTRIB_INCLUDES/AROS_CONTRIB_LIB.
+#
+
+#MM- contrib-gnu : contrib-gnu-gettext
+#MM- contrib-development : contrib-gnu-gettext
+
+#MM- contrib-gnu-gettext : development-gettext
+
+#MM- includes-intl : contrib-gnu-gettext
+#MM- linklibs-intl : contrib-gnu-gettext
+
+#MM development-gettext : contrib-libiconv
+
+GETTEXT_VERSION := 1.0
+ARCHBASE        := gettext-$(GETTEXT_VERSION)
+
+REPOSITORIES := https://ftp.gnu.org/gnu/gettext
+
+#
+# AROS defines the isw*() functions as __header_inline in <wctype.h>, which
+# collides with the replacements gnulib builds for them. STDC_NOINLINE_WCTYPE
+# turns them back into plain declarations.
+#
+USER_CPPFLAGS := -DSTDC_NOINLINE_WCTYPE
+
+#
+# --disable-threads   AROS has no gl_rwlock backend here; intl only needs the
+#                     locks for concurrent setlocale/bindtextdomain.
+#
+# LOCALEDIR, the directory dcigettext() falls back to when a program does not
+# call bindtextdomain(), is not set here: configure rejects --localedir unless
+# the value starts with '/' or '$', so an AmigaOS path cannot be passed. The
+# patch overrides it at dcigettext.c:276, the way os2compat.h does.
+#
+GETTEXT_OPTS := \
+        --enable-static \
+        --disable-shared \
+        --disable-threads \
+        --disable-rpath \
+        --libdir=$(AROS_CONTRIB_LIB) \
+        --includedir=$(AROS_CONTRIB_INCLUDES) \
+        --with-libiconv-prefix=$(AROS_CONTRIB_SDK)
+
+#
+# nlsflag=no is required, not cosmetic: --disable-nls leaves USE_NLS=no, and
+# intl's configure then skips the block that sets USE_INCLUDED_LIBINTL=yes, so
+# the Makefile builds libgnuintl.la and installs no libintl.h at all.
+#
+#
+# uselocale() exists on AROS but is a stub that returns its argument, so
+# uselocale(NULL) gives NULL rather than LC_GLOBAL_LOCALE. Configure cannot
+# run its test when cross compiling and guesses yes, and gnulib then takes
+# that NULL for a thread locale handle and passes it to getlocalename_l().
+# gt_cv_func_uselocale_works also gates HAVE_GOOD_USELOCALE, which is the
+# define that guards the call.
+#
+GETTEXT_CONFIG_ENV := gt_cv_func_uselocale_works=no
+
+%fetch_and_build mmake=development-gettext package=gettext version=$(GETTEXT_VERSION) \
+        package_repo="$(REPOSITORIES)" suffixes="tar.xz" \
+        srcdir=$(ARCHBASE) builddir=gettext-runtime/intl patch=yes \
+        prefix=$(AROS_CONTRIB_SDK) aros_prefix=/$(AROS_DIR_DEVELOPER) nix=yes \
+        extraoptions="$(GETTEXT_OPTS)" nlsflag=no xflag=no \
+        config_env_extra="$(GETTEXT_CONFIG_ENV)" \
+        postinstall=postinstall-gettext-delete-la-files
+
+#MM
+postinstall-gettext-delete-la-files :
+	$(Q)$(RM) $(AROS_CONTRIB_LIB)/libintl.la

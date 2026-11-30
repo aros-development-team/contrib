@@ -1,0 +1,214 @@
+diff -ruN gettext-1.0/gettext-runtime/intl/dcigettext.c gettext-1.0.aros/gettext-runtime/intl/dcigettext.c
+--- gettext-1.0/gettext-runtime/intl/dcigettext.c	2026-01-27 04:45:13.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/dcigettext.c	2026-11-30 12:24:21.165334126 +0000
+@@ -273,6 +273,13 @@
+ extern const char _nl_default_dirname[];
+ libc_hidden_proto (_nl_default_dirname)
+ # endif
++#ifdef __AROS__
++/* AmigaOS keeps a program's catalogs next to the program. configure rejects
++   --localedir unless the value starts with '/' or '$', so the default cannot
++   be given there; os2compat.h overrides LOCALEDIR the same way.  */
++# undef LOCALEDIR
++# define LOCALEDIR "PROGDIR:i18n"
++#endif
+ const char _nl_default_dirname[] = LOCALEDIR;
+ # ifdef _LIBC
+ libc_hidden_data_def (_nl_default_dirname)
+diff -ruN gettext-1.0/gettext-runtime/intl/gnulib-lib/fseterr.c gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/fseterr.c
+--- gettext-1.0/gettext-runtime/intl/gnulib-lib/fseterr.c	2026-01-02 10:16:14.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/fseterr.c	2026-11-30 12:24:21.164672826 +0000
+@@ -74,6 +74,8 @@
+       close (fd2);
+     }
+   errno = saved_errno;
++#elif defined __AROS__              /* AROS */
++  fp->flags |= 0x0002L /* __STDCIO_STDIO_ERROR */;
+ #else
+  #error "Please port gnulib fseterr.c to your platform! Look at the definitions of ferror and clearerr on your system, then report this to bug-gnulib."
+ #endif
+diff -ruN gettext-1.0/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c
+--- gettext-1.0/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c	2026-01-10 20:53:16.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/getlocalename_l-unsafe.c	2026-11-30 12:24:21.164893126 +0000
+@@ -673,6 +673,12 @@
+       };
+       const char *name = ((struct __locale_t *) locale)->mb_cur_max == 4 ? "C.UTF-8" : "C";
+       return (struct string_with_storage) { name, STORAGE_INDEFINITE };
++#elif defined __AROS__
++      /* AROS has no locales other than "C": newlocale() returns a handle
++         only for "C" and "C.UTF-8", and the two share one message catalog
++         language.  */
++      (void) locale;
++      return (struct string_with_storage) { "C", STORAGE_INDEFINITE };
+ #else
+  #error "Please port gnulib getlocalename_l-unsafe.c to your platform! Report this to bug-gnulib."
+ #endif
+diff -ruN gettext-1.0/gettext-runtime/intl/gnulib-lib/mbrtowc.c gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/mbrtowc.c
+--- gettext-1.0/gettext-runtime/intl/gnulib-lib/mbrtowc.c	2026-01-02 10:16:14.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/mbrtowc.c	2026-11-30 12:31:52.409272424 +0000
+@@ -78,6 +78,13 @@
+ 
+ # undef mbrtowc
+ 
++# ifdef __AROS__
++/* AROS's declaration lives in <aros/stdc/wchar.h>, which is parsed after
++   gnulib's <wchar.h> has defined mbrtowc to rpl_mbrtowc, so it declares that
++   name instead and the plain one is left undeclared here.  */
++extern size_t mbrtowc (wchar_t *pwc, const char *s, size_t n, mbstate_t *ps);
++# endif
++
+ size_t
+ rpl_mbrtowc (wchar_t *pwc, const char *s, size_t n, mbstate_t *ps)
+ {
+diff -ruN gettext-1.0/gettext-runtime/intl/gnulib-lib/stdio-impl.h gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/stdio-impl.h
+--- gettext-1.0/gettext-runtime/intl/gnulib-lib/stdio-impl.h	2026-01-02 10:16:14.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/stdio-impl.h	2026-11-30 12:47:47.885419550 +0000
+@@ -30,6 +30,12 @@
+ # endif
+ #endif
+ 
++#if defined __AROS__
++/* AROS: <stdio.h> only forward declares struct __sFILE (aros/types/file_t.h);
++   the definition, with the flags field ferror() tests, is in this header.  */
++# include <aros/types/file_s.h>
++#endif
++
+ /* Haiku stdio implementation.  */
+ #if defined __HAIKU__
+ # include <stdint.h>
+diff -ruN gettext-1.0/gettext-runtime/intl/gnulib-lib/wcwidth.c gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/wcwidth.c
+--- gettext-1.0/gettext-runtime/intl/gnulib-lib/wcwidth.c	2026-01-02 10:16:14.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/gnulib-lib/wcwidth.c	2026-11-30 12:35:12.573944014 +0000
+@@ -54,6 +54,12 @@
+ wcwidth (wchar_t wc)
+ #undef wcwidth
+ {
++#ifdef __AROS__
++  /* AROS declares wcwidth in <aros/posixc/wchar.h>, which is parsed after
++     gnulib's <wchar.h> has defined wcwidth to rpl_wcwidth, so it declares
++     that name instead and the plain one is undeclared here.  */
++  extern int wcwidth (wchar_t wc);
++#endif
+   /* In UTF-8 locales, use a Unicode aware width function.  */
+   if (is_locale_utf8_cached ())
+     {
+diff -ruN gettext-1.0/gettext-runtime/intl/Makefile.am gettext-1.0.aros/gettext-runtime/intl/Makefile.am
+--- gettext-1.0/gettext-runtime/intl/Makefile.am	2026-01-28 23:36:19.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/Makefile.am	2026-11-30 12:38:40.620064097 +0000
+@@ -377,31 +377,31 @@
+ PLURAL_DEPS += libintl.h
+ endif
+ 
+-bindtextdom.lo:      ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-dcgettext.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-dgettext.lo:         ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-gettext.lo:          ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-finddomain.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-hash-string.lo:      ../config.h $(srcdir)/hash-string.h
+-loadmsgcat.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/hash-string.h $(srcdir)/plural-exp.h
+-localealias.lo:      ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-textdomain.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-l10nflist.lo:        ../config.h $(srcdir)/loadinfo.h
+-explodename.lo:      ../config.h $(srcdir)/loadinfo.h
+-dcigettext.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/plural-exp.h $(srcdir)/hash-string.h $(srcdir)/eval-plural.h
+-dcngettext.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-dngettext.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-ngettext.lo:         ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-plural.lo:           ../config.h $(srcdir)/plural-exp.h $(PLURAL_DEPS)
+-plural-exp.lo:       ../config.h $(srcdir)/plural-exp.h
+-langprefs.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-log.lo:              ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-printf.lo:           ../config.h
+-setlocale.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-version.lo:          ../config.h libgnuintl.h
+-osdep.lo:            ../config.h $(srcdir)/intl-exports.c $(srcdir)/os2compat.c
+-intl-compat.lo:      ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-compat.lo:           ../config.h libgnuintl.h
++bindtextdom.lo:      config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++dcgettext.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++dgettext.lo:         config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++gettext.lo:          config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++finddomain.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++hash-string.lo:      config.h $(srcdir)/hash-string.h
++loadmsgcat.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/hash-string.h $(srcdir)/plural-exp.h
++localealias.lo:      config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++textdomain.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++l10nflist.lo:        config.h $(srcdir)/loadinfo.h
++explodename.lo:      config.h $(srcdir)/loadinfo.h
++dcigettext.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/plural-exp.h $(srcdir)/hash-string.h $(srcdir)/eval-plural.h
++dcngettext.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++dngettext.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++ngettext.lo:         config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++plural.lo:           config.h $(srcdir)/plural-exp.h $(PLURAL_DEPS)
++plural-exp.lo:       config.h $(srcdir)/plural-exp.h
++langprefs.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++log.lo:              config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++printf.lo:           config.h
++setlocale.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++version.lo:          config.h libgnuintl.h
++osdep.lo:            config.h $(srcdir)/intl-exports.c $(srcdir)/os2compat.c
++intl-compat.lo:      config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++compat.lo:           config.h libgnuintl.h
+ 
+ # Version information according to Woe32 conventions.
+ EXTRA_DIST += libintl.rc
+diff -ruN gettext-1.0/gettext-runtime/intl/Makefile.in gettext-1.0.aros/gettext-runtime/intl/Makefile.in
+--- gettext-1.0/gettext-runtime/intl/Makefile.in	2026-01-28 23:39:23.000000000 +0000
++++ gettext-1.0.aros/gettext-runtime/intl/Makefile.in	2026-11-30 12:38:40.623749497 +0000
+@@ -3244,31 +3244,31 @@
+ compat.lo: $(srcdir)/compat.c
+ 	$(AM_V_CC)$(LTCOMPILE) -c -o $@ $(srcdir)/compat.c
+ 
+-bindtextdom.lo:      ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-dcgettext.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-dgettext.lo:         ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-gettext.lo:          ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-finddomain.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-hash-string.lo:      ../config.h $(srcdir)/hash-string.h
+-loadmsgcat.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/hash-string.h $(srcdir)/plural-exp.h
+-localealias.lo:      ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-textdomain.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-l10nflist.lo:        ../config.h $(srcdir)/loadinfo.h
+-explodename.lo:      ../config.h $(srcdir)/loadinfo.h
+-dcigettext.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/plural-exp.h $(srcdir)/hash-string.h $(srcdir)/eval-plural.h
+-dcngettext.lo:       ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-dngettext.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-ngettext.lo:         ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-plural.lo:           ../config.h $(srcdir)/plural-exp.h $(PLURAL_DEPS)
+-plural-exp.lo:       ../config.h $(srcdir)/plural-exp.h
+-langprefs.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-log.lo:              ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-printf.lo:           ../config.h
+-setlocale.lo:        ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-version.lo:          ../config.h libgnuintl.h
+-osdep.lo:            ../config.h $(srcdir)/intl-exports.c $(srcdir)/os2compat.c
+-intl-compat.lo:      ../config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
+-compat.lo:           ../config.h libgnuintl.h
++bindtextdom.lo:      config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++dcgettext.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++dgettext.lo:         config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++gettext.lo:          config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++finddomain.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++hash-string.lo:      config.h $(srcdir)/hash-string.h
++loadmsgcat.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/hash-string.h $(srcdir)/plural-exp.h
++localealias.lo:      config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++textdomain.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++l10nflist.lo:        config.h $(srcdir)/loadinfo.h
++explodename.lo:      config.h $(srcdir)/loadinfo.h
++dcigettext.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h $(srcdir)/plural-exp.h $(srcdir)/hash-string.h $(srcdir)/eval-plural.h
++dcngettext.lo:       config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++dngettext.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++ngettext.lo:         config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++plural.lo:           config.h $(srcdir)/plural-exp.h $(PLURAL_DEPS)
++plural-exp.lo:       config.h $(srcdir)/plural-exp.h
++langprefs.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++log.lo:              config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++printf.lo:           config.h
++setlocale.lo:        config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++version.lo:          config.h libgnuintl.h
++osdep.lo:            config.h $(srcdir)/intl-exports.c $(srcdir)/os2compat.c
++intl-compat.lo:      config.h $(srcdir)/gettextP.h libgnuintl.h $(srcdir)/gmo.h $(srcdir)/loadinfo.h
++compat.lo:           config.h libgnuintl.h
+ # This rule is executed only on Woe32 systems.
+ # Use $(RC) with libtool, $(WINDRES) when not using libtool.
+ # The following sed expressions come from the windres-options script. They are
