@@ -9,6 +9,9 @@ GAWK_VERSION = 5.4.1
 #MM- contrib-gnu-gawk : development-gawk
 
 NOWARN_FLAGS := $(NOWARN_IMPLICIT_FUNCTION_DECL)
-USER_CFLAGS := $(CFLAGS_GNU99) $(NOWARN_FLAGS)
+# GCC 10.5 never finishes printf.c at -O2 with -mcmodel=large: the register
+# allocator loops in lra_split_hard_reg_for(). Without value range
+# propagation the file compiles.
+USER_CFLAGS := $(CFLAGS_GNU99) $(NOWARN_FLAGS) -fno-tree-vrp
 
 %fetch_and_build_gnu_development package=gawk version=$(GAWK_VERSION) patch=yes
