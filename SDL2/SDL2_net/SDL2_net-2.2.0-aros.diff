@@ -1,0 +1,92 @@
+diff -urN SDL2_net-2.2.0.orig/SDLnet.c SDL2_net-2.2.0/SDLnet.c
+--- SDL2_net-2.2.0.orig/SDLnet.c	2026-11-28 20:42:29.280622231 +0000
++++ SDL2_net-2.2.0/SDLnet.c	2026-11-28 22:23:56.385250149 +0000
+@@ -114,6 +114,12 @@
+ /* Initialize/Cleanup the network API */
+ int  SDLNet_Init(void)
+ {
++#ifdef __AROS__
++    if ( SocketBase == NULL ) {
++        SDLNet_SetError("bsdsocket.library is not available (no TCP/IP stack running)");
++        return(-1);
++    }
++#endif
+     if ( !SDLNet_started ) {
+ #ifdef __USE_W32_SOCKETS
+         /* Start up the windows networking */
+diff -urN SDL2_net-2.2.0.orig/SDLnetsys.h SDL2_net-2.2.0/SDLnetsys.h
+--- SDL2_net-2.2.0.orig/SDLnetsys.h	2026-11-28 20:42:29.284676831 +0000
++++ SDL2_net-2.2.0/SDLnetsys.h	2026-11-28 22:23:56.385165149 +0000
+@@ -60,6 +60,21 @@
+ #include <sys/socket.h>
+ #include <net/if.h>
+ #include <netdb.h>
++#ifdef __AROS__
++/*
++ * Sockets come from bsdsocket.library: its descriptors are not C library
++ * file descriptors, so close(), ioctl(), fcntl() and select() cannot be used
++ * on them. The program opens the library itself and provides SocketBase,
++ * which stays NULL when no TCP/IP stack is running (SDLNet_Init() fails
++ * then). SDL_net has to be called from the task that opened the library.
++ */
++#include <proto/exec.h>
++#include <proto/socket.h>
++#define ioctl(sock, request, arg) IoctlSocket(sock, request, (char *)(arg))
++#undef select
++#define select(count, readset, writeset, exceptset, timeout) \
++    WaitSelect(count, readset, writeset, exceptset, timeout, NULL)
++#endif /* __AROS__ */
+ #endif /* WIN32 */
+ 
+ #ifdef __OS2__
+@@ -71,8 +86,10 @@
+ 
+ /* System-dependent definitions */
+ #ifndef __USE_W32_SOCKETS
+-#ifdef __OS2__
++#if defined(__OS2__)
+ #define closesocket     soclose
++#elif defined(__AROS__)
++#define closesocket     CloseSocket
+ #else  /* !__OS2__ */
+ #define closesocket close
+ #endif /* __OS2__ */
+diff -urN SDL2_net-2.2.0.orig/SDLnetTCP.c SDL2_net-2.2.0/SDLnetTCP.c
+--- SDL2_net-2.2.0.orig/SDLnetTCP.c	2026-11-28 20:42:29.284946331 +0000
++++ SDL2_net-2.2.0/SDLnetTCP.c	2026-11-28 20:43:23.191357439 +0000
+@@ -114,6 +114,11 @@
+             long b = 1;
+             setsockopt(sock->channel, SOL_SOCKET, SO_NONBLOCK, &b, sizeof(b));
+         }
++#elif defined(__AROS__)
++        {
++            long dontblock = 1;
++            ioctl(sock->channel, FIONBIO, &dontblock);
++        }
+ #elif defined(O_NONBLOCK)
+         {
+             fcntl(sock->channel, F_SETFL, O_NONBLOCK);
+@@ -193,6 +198,11 @@
+         unsigned long mode = 0;
+         ioctlsocket (sock->channel, FIONBIO, &mode);
+     }
++#elif defined(__AROS__)
++    {
++        long dontblock = 0;
++        ioctl(sock->channel, FIONBIO, &dontblock);
++    }
+ #elif defined(O_NONBLOCK)
+     {
+         int flags = fcntl(sock->channel, F_GETFL, 0);
+diff -urN SDL2_net-2.2.0.orig/SDLnetUDP.c SDL2_net-2.2.0/SDLnetUDP.c
+--- SDL2_net-2.2.0.orig/SDLnetUDP.c	2026-11-28 20:42:29.285057731 +0000
++++ SDL2_net-2.2.0/SDLnetUDP.c	2026-11-28 20:43:23.191463339 +0000
+@@ -22,7 +22,7 @@
+ #include "SDLnetsys.h"
+ #include "SDL_net.h"
+ 
+-#if defined(__WIN32__) || defined(__OS2__)
++#if defined(__WIN32__) || defined(__OS2__) || defined(__AROS__)
+ #define srandom srand
+ #define random  rand
+ #endif

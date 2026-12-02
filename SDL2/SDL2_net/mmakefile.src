@@ -1,0 +1,26 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+#MM- contrib-sdl2-sdl-net : development-SDL2_net
+
+#MM- development-SDL2_net : SDL2-aros-lib
+
+USER_INCLUDES := -I$(AROS_INCLUDES)/SDL2 -I$(AROS_CONTRIB_INCLUDES)
+# the socket headers only declare the BSD extensions SDL_net uses with this
+USER_CPPFLAGS := -D__BSD_VISIBLE=1
+USER_LDFLAGS := -L$(AROS_CONTRIB_LIB)
+
+SDL2NETVERS := 2.2.0
+REPOSITORIES := https://www.libsdl.org/projects/SDL_net/release \
+ github://libsdl-org/SDL_net/releases/download/release-$(SDL2NETVERS)
+
+# The library takes its sockets from bsdsocket.library through the program's
+# SocketBase (see the patch): SDLNet_Init() fails when no TCP/IP stack is
+# running. A program either links libnet, which opens the library before
+# main(), or defines SocketBase and opens it itself (to be able to run
+# without a stack). The example programs need SDL2_test and are not built.
+%fetch_and_build_gnu_development package=SDL2_net version=$(SDL2NETVERS) patch=yes \
+    package_repo="$(REPOSITORIES)" \
+    suffixes="tar.gz" extraoptions="libdir=$(AROS_LIB) --disable-examples" nlsflag=no xflag=no
