@@ -1,0 +1,48 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  ENet (http://enet.bespin.org), the reliable UDP networking library, built
+#  as a static link library for the AROS SDK.
+#
+#  The patch makes it take its sockets from bsdsocket.library. A library base
+#  (and every socket made through it) belongs to the task that opened it, so
+#  the library keeps one base per thread: a host has to be created, serviced
+#  and destroyed by one and the same thread. Without a TCP/IP stack the socket
+#  calls fail. See the comment in unix.c.
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+ENETVERSION      := 1.3.18
+ENETARCHBASE     := enet-$(ENETVERSION)
+# A github tag archive is only named after its tag ("v1.3.18.tar.gz"), so the
+# download is kept in a directory of its own.
+ENETREPOSITORIES := github://lsalzman/enet/archive/refs/tags
+ENETARCHSRCDIR   := $(PORTSDIR)/enet/$(ENETARCHBASE)
+
+#MM- contrib-development : contrib-development-libs-enet
+#MM- contrib-development-libs-enet : linklibs-enet
+#MM linklibs-enet : workbench-libs-enet-fetch workbench-libs-enet-includes
+#MM workbench-libs-enet-includes : workbench-libs-enet-fetch
+
+%fetch mmake=workbench-libs-enet-fetch archive=v$(ENETVERSION) \
+    destination=$(PORTSDIR)/enet location=$(PORTSSOURCEDIR)/enet \
+    archive_origins=$(ENETREPOSITORIES) suffixes="tar.gz" \
+    patches_specs=$(ENETARCHBASE)-aros.diff:$(ENETARCHBASE):-p1
+
+%create_patch mmake=workbench-libs-enet-create-patch \
+    archive=v$(ENETVERSION) suffixes="tar.gz" srcdir=$(ENETARCHBASE) \
+    location=$(PORTSSOURCEDIR)/enet destination=$(PORTSDIR)/enet
+
+# The sources only exist after the fetch, so list them explicitly.
+FILES := $(addprefix $(ENETARCHSRCDIR)/, callbacks compress host list packet peer protocol unix)
+
+USER_INCLUDES := -I$(ENETARCHSRCDIR)/include
+
+%build_linklib mmake=linklibs-enet libname=enet files="$(FILES)"
+
+INCLUDE_FILES := callbacks.h enet.h list.h protocol.h time.h types.h unix.h utility.h win32.h
+%copy_includes mmake=workbench-libs-enet-includes path=enet dir=$(ENETARCHSRCDIR)/include/enet includes=$(INCLUDE_FILES)
+
+%common

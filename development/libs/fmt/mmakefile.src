@@ -1,0 +1,41 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  {fmt} (https://github.com/fmtlib/fmt), the C++ formatting library, built
+#  as a static link library for the AROS SDK. The upstream release builds
+#  unmodified. Only the formatting core is in the library: fmt/os.h (file
+#  descriptors and POSIX file locking) is not built.
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+FMTVERSION      := 11.2.0
+FMTARCHBASE     := fmt-$(FMTVERSION)
+# A github tag archive is only named after its tag ("11.2.0.tar.gz"), so the
+# download is kept in a directory of its own.
+FMTREPOSITORIES := github://fmtlib/fmt/archive/refs/tags
+FMTARCHSRCDIR   := $(PORTSDIR)/fmt/$(FMTARCHBASE)
+
+#MM- contrib-development : contrib-development-libs-fmt
+#MM- contrib-development-libs-fmt : linklibs-fmt
+#MM linklibs-fmt : workbench-libs-fmt-fetch workbench-libs-fmt-includes
+#MM workbench-libs-fmt-includes : workbench-libs-fmt-fetch
+
+%fetch mmake=workbench-libs-fmt-fetch archive=$(FMTVERSION) \
+    destination=$(PORTSDIR)/fmt location=$(PORTSSOURCEDIR)/fmt \
+    archive_origins=$(FMTREPOSITORIES) suffixes="tar.gz"
+
+# The sources only exist after the fetch, so list them explicitly.
+CXXFILES := $(FMTARCHSRCDIR)/src/format
+
+USER_INCLUDES := -I$(FMTARCHSRCDIR)/include
+USER_CXXFLAGS := -std=gnu++20 $(CFLAGS_EXCEPTIONS)
+
+%build_linklib mmake=linklibs-fmt libname=fmt cxxfiles="$(CXXFILES)"
+
+INCLUDE_FILES := args.h base.h chrono.h color.h compile.h core.h \
+    format-inl.h format.h os.h ostream.h printf.h ranges.h std.h xchar.h
+%copy_includes mmake=workbench-libs-fmt-includes path=fmt dir=$(FMTARCHSRCDIR)/include/fmt includes=$(INCLUDE_FILES)
+
+%common

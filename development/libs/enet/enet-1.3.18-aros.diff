@@ -1,0 +1,176 @@
+diff -urN enet-1.3.18.orig/unix.c enet-1.3.18/unix.c
+--- enet-1.3.18.orig/unix.c	2026-12-02 15:17:17.031866207 +0000
++++ enet-1.3.18/unix.c	2026-12-02 15:18:16.607409469 +0000
+@@ -4,6 +4,16 @@
+ */
+ #ifndef _WIN32
+ 
++#ifdef __AROS__
++/* makes the bsdsocket.library headers declare getaddrinfo() and getnameinfo() */
++#define __CONFIG_ROADSHOW__
++#define HAS_SOCKLEN_T 1
++#define HAS_GETADDRINFO 1
++#define HAS_GETNAMEINFO 1
++#define HAS_INET_PTON 1
++#define HAS_INET_NTOP 1
++#endif
++
+ #include <sys/types.h>
+ #include <sys/socket.h>
+ #include <sys/ioctl.h>
+@@ -57,6 +67,85 @@
+ typedef int socklen_t;
+ #endif
+ 
++#ifdef __AROS__
++/*
++ * Sockets come from bsdsocket.library. A library base, and every socket made
++ * through it, belongs to the task that opened it, so each thread gets its own
++ * base the first time it makes a socket call (enet_aros_socket_base(), which
++ * programs may use for their own socket calls as well). It is NULL when no
++ * TCP/IP stack is running; the calls then fail. A host has to be created,
++ * serviced and destroyed by one and the same thread.
++ */
++#include <proto/exec.h>
++#include <proto/socket.h>
++#include <bsdsocket/socketbasetags.h>
++#include <pthread.h>
++#include <stdlib.h>
++
++static pthread_once_t arosBaseOnce = PTHREAD_ONCE_INIT;
++static pthread_key_t arosBaseKey;
++static pthread_t arosMainThread;
++
++static void
++enet_aros_close_base (void * base)
++{
++    if (base != NULL)
++      CloseLibrary ((struct Library *) base);
++}
++
++static void
++enet_aros_close_main_base (void)
++{
++    /* thread-specific destructors do not run for the thread that calls exit() */
++    if (pthread_equal (pthread_self (), arosMainThread))
++    {
++        enet_aros_close_base (pthread_getspecific (arosBaseKey));
++        pthread_setspecific (arosBaseKey, NULL);
++    }
++}
++
++static void
++enet_aros_init_key (void)
++{
++    pthread_key_create (& arosBaseKey, enet_aros_close_base);
++    arosMainThread = pthread_self ();
++    atexit (enet_aros_close_main_base);
++}
++
++struct Library *
++enet_aros_socket_base (void)
++{
++    struct Library * base;
++
++    pthread_once (& arosBaseOnce, enet_aros_init_key);
++
++    base = (struct Library *) pthread_getspecific (arosBaseKey);
++    if (base == NULL)
++    {
++        base = OpenLibrary ("bsdsocket.library", 4);
++        if (base != NULL)
++        {
++            struct Library * SocketBase = base;
++
++            /* have the library report errors through this thread's errno */
++            SocketBaseTags (SBTM_SETVAL (SBTC_ERRNOLONGPTR), (IPTR) & errno, TAG_DONE);
++            pthread_setspecific (arosBaseKey, base);
++        }
++    }
++
++    return base;
++}
++
++#define SocketBase enet_aros_socket_base ()
++#ifndef PF_INET
++#define PF_INET AF_INET
++#endif
++#define close(socket) CloseSocket (socket)
++#undef select
++#define select(count, readSet, writeSet, exceptSet, timeout) \
++    WaitSelect (count, readSet, writeSet, exceptSet, timeout, NULL)
++#endif
++
+ #ifndef MSG_NOSIGNAL
+ #define MSG_NOSIGNAL 0
+ #endif
+@@ -103,6 +192,10 @@
+ int
+ enet_address_set_host_ip (ENetAddress * address, const char * name)
+ {
++#ifdef __AROS__
++    if (SocketBase == NULL)
++      return -1;
++#endif
+ #ifdef HAS_INET_PTON
+     if (! inet_pton (AF_INET, name, & address -> host))
+ #else
+@@ -116,6 +209,10 @@
+ int
+ enet_address_set_host (ENetAddress * address, const char * name)
+ {
++#ifdef __AROS__
++    if (SocketBase == NULL)
++      return -1;
++#endif
+ #ifdef HAS_GETADDRINFO
+     struct addrinfo hints, * resultList = NULL, * result = NULL;
+ 
+@@ -171,6 +268,10 @@
+ int
+ enet_address_get_host_ip (const ENetAddress * address, char * name, size_t nameLength)
+ {
++#ifdef __AROS__
++    if (SocketBase == NULL)
++      return -1;
++#endif
+ #ifdef HAS_INET_NTOP
+     if (inet_ntop (AF_INET, & address -> host, name, nameLength) == NULL)
+ #else
+@@ -191,6 +292,10 @@
+ int
+ enet_address_get_host (const ENetAddress * address, char * name, size_t nameLength)
+ {
++#ifdef __AROS__
++    if (SocketBase == NULL)
++      return -1;
++#endif
+ #ifdef HAS_GETNAMEINFO
+     struct sockaddr_in sin;
+     int err;
+@@ -293,6 +398,10 @@
+ ENetSocket
+ enet_socket_create (ENetSocketType type)
+ {
++#ifdef __AROS__
++    if (SocketBase == NULL)
++      return ENET_SOCKET_NULL;
++#endif
+     return socket (PF_INET, type == ENET_SOCKET_TYPE_DATAGRAM ? SOCK_DGRAM : SOCK_STREAM, 0);
+ }
+ 
+@@ -303,7 +412,13 @@
+     switch (option)
+     {
+         case ENET_SOCKOPT_NONBLOCK:
+-#ifdef HAS_FCNTL
++#if defined(__AROS__)
++        {
++            /* FIONBIO takes a long here */
++            long nonBlocking = value ? 1 : 0;
++            result = IoctlSocket (socket, FIONBIO, (char *) & nonBlocking);
++        }
++#elif defined(HAS_FCNTL)
+             result = fcntl (socket, F_SETFL, (value ? O_NONBLOCK : 0) | (fcntl (socket, F_GETFL) & ~O_NONBLOCK));
+ #else
+             result = ioctl (socket, FIONBIO, & value);
