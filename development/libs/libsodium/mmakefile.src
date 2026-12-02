@@ -1,0 +1,28 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  libsodium (https://libsodium.org), built as a static link library for the
+#  AROS SDK. The upstream release builds unmodified; its random numbers come
+#  from the C library's arc4random()/getentropy().
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+#MM- contrib-development : contrib-development-libs-libsodium
+#MM- contrib-development-libs-libsodium : development-libsodium
+
+SODIUMVERSION := 1.0.20
+REPOSITORIES  := https://download.libsodium.org/libsodium/releases \
+ github://jedisct1/libsodium/releases/download/$(SODIUMVERSION)-RELEASE
+
+# AROS programs must not contain position independent code (the loader has
+# no GOT support): --with-pic=no for libtool, and the answer to configure's
+# own "does the compiler accept -fPIC" test is preset to no, because it adds
+# the flag to CFLAGS whenever the compiler takes it. --disable-ssp/--disable-pie: there is no stack
+# protector runtime and there are no position independent programs either.
+# The hand-written assembly has not been tried.
+%fetch_and_build_gnu_development package=libsodium version=$(SODIUMVERSION) patch=no \
+    package_repo="$(REPOSITORIES)" suffixes="tar.gz" \
+    extraoptions="libdir=$(AROS_LIB) ax_cv_check_cflags___fPIC=no --with-pic=no --disable-ssp --disable-pie --disable-asm --without-pthreads" \
+    nlsflag=no xflag=no
