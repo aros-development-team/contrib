@@ -1,0 +1,175 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  SpiderMonkey 128 ESR, Mozilla's JavaScript engine, built as static link
+#  libraries for the AROS SDK:
+#
+#      libmozjs128.a        the engine with the mfbt/mozglue support code
+#      libmozjs128-rust.a   its Rust part (encoding_rs, ...); link both
+#      include/mozjs-128    the headers
+#
+#  The source is the standalone "mozjs" package cut from the Firefox ESR tree
+#  (js/src/make-source-package.py); the archive used is the one Wildfire
+#  Games publish for 0 A.D., and the patch carries their fixes as well.
+#
+#  It is built with Mozilla's own build system (./mach), which needs python 3
+#  and - for the engine's Rust code - the Rust crosstool (configure
+#  --enable-rust), so the port is only built when the tree has one.
+#
+#  AROS specifics (see the patch):
+#    - no JIT: the engine runs its interpreter only (--disable-jit). The JIT
+#      back ends want mmap()/mprotect() and signal handlers.
+#    - no mmap(): GC chunks, array buffers and the like come from
+#      posix_memalign(), through the code paths Mozilla wrote for WASI.
+#    - no position independent code (the AROS loader has no GOT support):
+#      the compiler wrappers end every command line with -fno-PIC, because
+#      the "cc" crate of the Rust build adds -fPIC by itself.
+#    - the vendored Rust crates "libc" and "getrandom" are replaced by the
+#      AROS-patched ones from the tree's crate store (aros-swap-crate.sh).
+#    - built without the ECMAScript Internationalization API (no ICU inside),
+#      without the shell and the tests.
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+-include $(SRCDIR)/tools/crosstools/rust.cfg
+
+#MM- contrib-development : contrib-development-libs-mozjs-$(TARGET_RUST)
+#MM- contrib-development-libs-mozjs-yes : contrib-development-libs-mozjs
+#MM- contrib-development-libs-mozjs : linklibs-mozjs
+
+#MM linklibs-mozjs : includes linklibs workbench-libs-z tools-crosstools-rust \
+#MM     rust-crates-libc rust-crates-getrandom02 \
+#MM     workbench-libs-mozjs-fetch workbench-libs-mozjs-crates \
+#MM     workbench-libs-mozjs-build workbench-libs-mozjs-install
+
+#MM workbench-libs-mozjs-crates : workbench-libs-mozjs-fetch rust-crates-libc rust-crates-getrandom02
+#MM workbench-libs-mozjs-build : workbench-libs-mozjs-crates tools-crosstools-rust
+#MM workbench-libs-mozjs-install : workbench-libs-mozjs-build
+
+linklibs-mozjs :
+	$(Q)$(NOP)
+
+MOZJS_VERSION      := 128.13.0
+MOZJS_MAJOR        := 128
+MOZJS_ARCHBASE     := mozjs-$(MOZJS_VERSION)
+MOZJS_REPOSITORIES := https://releases.wildfiregames.com/libs
+MOZJS_SRCDIR       := $(PORTSDIR)/mozjs/$(MOZJS_ARCHBASE)
+MOZJS_GENDIR       := $(GENDIR)/$(CURDIR)
+# (the standalone package's configure only finds its sources from an object
+# directory directly below the source directory)
+MOZJS_OBJDIR       := $(MOZJS_SRCDIR)/build-aros
+MOZJS_MOZCONFIG    := $(MOZJS_GENDIR)/mozconfig
+MOZJS_CC           := $(MOZJS_GENDIR)/bin/$(AROS_TARGET_CPU)-aros-cc
+MOZJS_CXX          := $(MOZJS_GENDIR)/bin/$(AROS_TARGET_CPU)-aros-c++
+MOZJS_INCLUDEDIR   := $(AROS_INCLUDES)/mozjs-$(MOZJS_MAJOR)
+MOZJS_LIB          := $(AROS_LIB)/libmozjs$(MOZJS_MAJOR).a
+MOZJS_RUSTLIB      := $(AROS_LIB)/libmozjs$(MOZJS_MAJOR)-rust.a
+MOZJS_PKGCONFIG    := $(AROS_LIB)/pkgconfig/mozjs-$(MOZJS_MAJOR).pc
+
+%fetch mmake=workbench-libs-mozjs-fetch archive=$(MOZJS_ARCHBASE) \
+    destination=$(PORTSDIR)/mozjs location=$(PORTSSOURCEDIR)/mozjs \
+    archive_origins=$(MOZJS_REPOSITORIES) suffixes="tar.xz" \
+    patches_specs=$(MOZJS_ARCHBASE)-aros.diff:$(MOZJS_ARCHBASE):-p1
+
+# (the swapped crates and cargo's rewrite of the lock file are not part of
+# the patch)
+%create_patch mmake=workbench-libs-mozjs-create-patch \
+    archive=$(MOZJS_ARCHBASE) suffixes="tar.xz" srcdir=$(MOZJS_ARCHBASE) \
+    location=$(PORTSSOURCEDIR)/mozjs destination=$(PORTSDIR)/mozjs \
+    excludes="build-aros third_party/rust/libc third_party/rust/getrandom Cargo.lock *.pyc __pycache__"
+
+## Rust crates ###
+
+#MM
+workbench-libs-mozjs-crates :
+	@$(ECHO) "Replacing  SpiderMonkey's vendored libc and getrandom crates with the AROS ones"
+	$(Q)$(SHELL) $(SRCDIR)/$(CURDIR)/aros-swap-crate.sh \
+	    $(MOZJS_SRCDIR)/third_party/rust/libc $(RUST_CRATESDIR)/$(RUST_CRATE_LIBC)
+	$(Q)$(SHELL) $(SRCDIR)/$(CURDIR)/aros-swap-crate.sh \
+	    $(MOZJS_SRCDIR)/third_party/rust/getrandom $(RUST_CRATESDIR)/$(RUST_CRATE_GETRANDOM02)
+
+## Build ###
+
+# The target compilers: the ISA flags first, -fno-PIC last (see above).
+$(MOZJS_CC) $(MOZJS_CXX) : $(TOP)/$(CURDIR)/mmakefile
+	%mkdirs_q $(dir $@)
+	$(Q)$(ECHO) '#!/bin/sh' > $@
+	$(Q)$(ECHO) 'exec $(if $(filter %-c++,$@),$(TARGET_CXX),$(TARGET_CC)) $(TARGET_ISA_CFLAGS) "$$@" -fno-PIC' >> $@
+	$(Q)chmod +x $@
+
+$(MOZJS_MOZCONFIG) : $(TOP)/$(CURDIR)/mmakefile
+	%mkdirs_q $(dir $@)
+	$(Q)$(ECHO) "ac_add_options --enable-project=js"                 > $@
+	$(Q)$(ECHO) "ac_add_options --host=$(RUST_HOST_TRIPLE)"         >> $@
+	$(Q)$(ECHO) "ac_add_options --target=$(AROS_TARGET_CPU)-pc-aros" >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-shared-js"                >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-jemalloc"                 >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-jit"                      >> $@
+	$(Q)$(ECHO) "ac_add_options --without-intl-api"                 >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-js-shell"                 >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-tests"                    >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-bootstrap"                >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-hardening"                >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-debug"                    >> $@
+	$(Q)$(ECHO) "ac_add_options --disable-debug-symbols"            >> $@
+	$(Q)$(ECHO) "ac_add_options --enable-optimize"                  >> $@
+	$(Q)$(ECHO) "ac_add_options --with-system-zlib"                 >> $@
+	$(Q)$(ECHO) "mk_add_options MOZ_OBJDIR=$(MOZJS_OBJDIR)"         >> $@
+
+# mach must not download anything (the python and Rust packages it needs are
+# vendored in the source) and keeps its state in the gen directory.
+MOZJS_ENV := \
+    MOZ_NOSPAM=1 MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE=none \
+    MOZBUILD_STATE_PATH=$(MOZJS_GENDIR)/mozbuild-state \
+    MOZCONFIG=$(MOZJS_MOZCONFIG) \
+    CARGO_HOME=$(RUST_CARGO_HOME) \
+    PATH="$(RUST_BINDIR):$(TOOLDIR):$$PATH" \
+    CC=$(MOZJS_CC) CXX=$(MOZJS_CXX) \
+    HOST_CC="$(strip $(subst $(CC_PREFIX),,$(HOST_CC)))" HOST_CXX="$(strip $(subst $(CC_PREFIX),,$(HOST_CXX)))" \
+    AR=$(RUST_TARGET_AR) \
+    RANLIB=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-ranlib \
+    NM=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-nm \
+    STRIP=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-strip \
+    OBJCOPY=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-objcopy \
+    READELF=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-readelf \
+    LLVM_OBJDUMP=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-objdump \
+    RUSTC=$(TARGET_RUSTC) CARGO=$(HOST_CARGO) CBINDGEN=$(HOST_CBINDGEN) \
+    PKG_CONFIG=$(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config \
+    CFLAGS="-w" CXXFLAGS="-w" LDFLAGS=""
+
+#MM
+workbench-libs-mozjs-build : $(MOZJS_CC) $(MOZJS_CXX) $(MOZJS_MOZCONFIG)
+	@$(ECHO) "Building   SpiderMonkey $(MOZJS_VERSION) for $(AROS_TARGET_CPU)-aros"
+	$(Q)cd $(MOZJS_SRCDIR) && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL $(MOZJS_ENV) ./mach build
+
+## Install ###
+
+# libjs_static.a has the engine only: the mfbt, mozglue and memory objects
+# every embedding needs as well are added to the installed library.
+MOZJS_GLUEDIRS := mfbt memory/build memory/mozalloc mozglue/misc mozglue/baseprofiler
+
+#MM
+workbench-libs-mozjs-install :
+	@$(ECHO) "Installing SpiderMonkey $(MOZJS_VERSION) in the SDK"
+	%mkdirs_q $(AROS_LIB) $(AROS_LIB)/pkgconfig $(MOZJS_INCLUDEDIR)
+	$(Q)$(CP) $(MOZJS_OBJDIR)/js/src/build/libjs_static.a $(MOZJS_LIB).new
+	$(Q)$(RUST_TARGET_AR) qs $(MOZJS_LIB).new $(foreach d,$(MOZJS_GLUEDIRS),$(MOZJS_OBJDIR)/$(d)/*.o)
+	$(Q)$(MV) $(MOZJS_LIB).new $(MOZJS_LIB)
+	$(Q)$(CP) $(MOZJS_OBJDIR)/$(RUST_TARGET_TRIPLE)/release/libjsrust.a $(MOZJS_RUSTLIB)
+	$(Q)cp -RLf $(MOZJS_OBJDIR)/dist/include/. $(MOZJS_INCLUDEDIR)/
+	$(Q)$(ECHO) "prefix=/Developer"                                          > $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) 'libdir=$${prefix}/lib'                                      >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) 'includedir=$${prefix}/include'                              >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) ""                                                          >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) "Name: SpiderMonkey $(MOZJS_VERSION)"                       >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) "Description: The Mozilla library for JavaScript"           >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) "Version: $(MOZJS_VERSION)"                                 >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) 'Libs: -L$${libdir} -lmozjs$(MOZJS_MAJOR) -lmozjs$(MOZJS_MAJOR)-rust -lz -lpthread' >> $(MOZJS_PKGCONFIG)
+	$(Q)$(ECHO) 'Cflags: -I$${includedir}/mozjs-$(MOZJS_MAJOR)'              >> $(MOZJS_PKGCONFIG)
+
+#MM
+workbench-libs-mozjs-clean :
+	$(Q)$(RM) -r $(MOZJS_GENDIR) $(MOZJS_OBJDIR)
+
+%common
