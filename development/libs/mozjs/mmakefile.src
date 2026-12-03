@@ -23,8 +23,9 @@
 #    - no mmap(): GC chunks, array buffers and the like come from
 #      posix_memalign(), through the code paths Mozilla wrote for WASI.
 #    - no position independent code (the AROS loader has no GOT support):
-#      the compiler wrappers end every command line with -fno-PIC, because
-#      the "cc" crate of the Rust build adds -fPIC by itself.
+#      the compiler wrappers end every command line with the ISA flags and
+#      -fno-PIC, because the "cc" crate of the Rust build adds flags of its
+#      own (-fPIC, and a soft-float ABI on RISC-V).
 #    - the vendored Rust crates "libc" and "getrandom" are replaced by the
 #      AROS-patched ones from the tree's crate store (aros-swap-crate.sh).
 #    - built without the ECMAScript Internationalization API (no ICU inside),
@@ -91,11 +92,13 @@ workbench-libs-mozjs-crates :
 
 ## Build ###
 
-# The target compilers: the ISA flags first, -fno-PIC last (see above).
+# The target compilers. The ISA flags and -fno-PIC come last: the "cc" crate
+# of the Rust build adds flags of its own (-fPIC; on RISC-V also the soft-float
+# -mabi=lp64 for an operating system it does not know), and the last one wins.
 $(MOZJS_CC) $(MOZJS_CXX) : $(TOP)/$(CURDIR)/mmakefile
 	%mkdirs_q $(dir $@)
 	$(Q)$(ECHO) '#!/bin/sh' > $@
-	$(Q)$(ECHO) 'exec $(if $(filter %-c++,$@),$(TARGET_CXX),$(TARGET_CC)) $(TARGET_ISA_CFLAGS) "$$@" -fno-PIC' >> $@
+	$(Q)$(ECHO) 'exec $(if $(filter %-c++,$@),$(TARGET_CXX),$(TARGET_CC)) "$$@" $(TARGET_ISA_CFLAGS) -fno-PIC' >> $@
 	$(Q)chmod +x $@
 
 $(MOZJS_MOZCONFIG) : $(TOP)/$(CURDIR)/mmakefile
