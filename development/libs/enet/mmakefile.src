@@ -5,11 +5,11 @@
 #  ENet (http://enet.bespin.org), the reliable UDP networking library, built
 #  as a static link library for the AROS SDK.
 #
-#  The patch makes it take its sockets from bsdsocket.library. A library base
-#  (and every socket made through it) belongs to the task that opened it, so
-#  the library keeps one base per thread: a host has to be created, serviced
-#  and destroyed by one and the same thread. Without a TCP/IP stack the socket
-#  calls fail. See the comment in unix.c.
+#  The patch makes it take its sockets from bsdsocket.library, through one
+#  library base that all threads of the program share
+#  (SBTC_CAN_SHARE_LIBRARY_BASES; a stack without it gets a base per thread,
+#  and a host is then bound to the thread that created it). Without a TCP/IP
+#  stack the socket calls fail. See the comment in unix.c.
 #
 
 include $(SRCDIR)/config/aros-contrib.cfg
