@@ -20,10 +20,37 @@ diff -ruN openal-soft-1.19.1/Alc/ALc.c openal-soft-1.19.1.aros/Alc/ALc.c
      RTPrioLevel = 1;
  #else
      RTPrioLevel = 0;
+diff -ruN openal-soft-1.19.1/Alc/alconfig.c openal-soft-1.19.1.aros/Alc/alconfig.c
+--- openal-soft-1.19.1/Alc/alconfig.c	2018-10-11 23:05:31.000000000 +0100
++++ openal-soft-1.19.1.aros/Alc/alconfig.c	2026-12-03 12:56:52.696387430 +0000
+@@ -428,6 +428,15 @@
+     const char *str;
+     FILE *f;
+ 
++#ifdef __AROS__
++    /* There is no /etc: looking there makes DOS ask for a volume "etc". The
++     * configuration is the program's own alsoft.conf (looked up below), a
++     * file named by ALSOFT_CONF, or the directories of XDG_CONFIG_DIRS.
++     */
++    if(!(str=getenv("XDG_CONFIG_DIRS")))
++        str = "";
++    alstr_copy_cstr(&confpaths, str);
++#else
+     str = "/etc/openal/alsoft.conf";
+ 
+     TRACE("Loading config %s...\n", str);
+@@ -441,6 +450,7 @@
+     if(!(str=getenv("XDG_CONFIG_DIRS")) || str[0] == 0)
+         str = "/etc/xdg";
+     alstr_copy_cstr(&confpaths, str);
++#endif
+     /* Go through the list in reverse, since "the order of base directories
+      * denotes their importance; the first directory listed is the most
+      * important". Ergo, we need to load the settings from the later dirs
 diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/backends/ahi.c
 --- openal-soft-1.19.1/Alc/backends/ahi.c	1970-01-01 00:00:00.000000000 +0000
-+++ openal-soft-1.19.1.aros/Alc/backends/ahi.c	2026-11-05 13:58:56.000000000 +0000
-@@ -0,0 +1,607 @@
++++ openal-soft-1.19.1.aros/Alc/backends/ahi.c	2026-11-28 23:54:21.773488161 +0000
+@@ -0,0 +1,642 @@
 +/**
 + * OpenAL cross platform audio library
 + * Copyright (C) 1999-2007 by authors.
@@ -121,6 +148,7 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +	int frames;			/* sample frames per AHI sound */
 +	struct Task * volatile mixtask;
 +	BYTE mixsig;
++	volatile int started;		/* 0 while the thread sets up, then 1 or -1 */
 +
 +	ALubyte *mix_data[2];
 +	int data_size;
@@ -172,14 +200,74 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +	AROS_USERFUNC_EXIT
 +}
 +
++/*
++ * The task that calls AHI_AllocAudio() has to make every other call on that
++ * AHIAudioCtrl as well (AHI developer documentation, "Function Calls From
++ * Other Tasks"), and drivers depend on it: the ones that play from a slave
++ * process wait for it in AHIsub_Start() with a signal that belongs to the
++ * allocating task, so AHIC_Play called from any other task never returns.
++ * This thread therefore owns the AHIAudioCtrl for its whole life: it
++ * allocates it, loads the sounds, plays, stops and frees it.
++ */
++static struct AHIAudioCtrl *ALCplaybackAHI_allocMusic(ALCplaybackAHI *self) {
++	struct Library *AHIBase = self->ahibase;
++
++	self->soundhook.h_Entry = (HOOKFUNC)ALCplaybackAHI_soundFunc;
++	self->soundhook.h_Data = self;
++	return AHI_AllocAudio(
++		AHIA_AudioID,   AHI_DEFAULT_ID,
++		AHIA_MixFreq,   AHI_DEFAULT_FREQ,
++		AHIA_Channels,  1,
++		AHIA_Sounds,    2,
++		AHIA_SoundFunc, (IPTR)&self->soundhook,
++		TAG_DONE);
++}
++
++static void ALCplaybackAHI_freeMusic(ALCplaybackAHI *self) {
++	struct Library *AHIBase = self->ahibase;
++
++	if(self->sounds_loaded) {
++		AHI_UnloadSound(0, self->actrl);
++		AHI_UnloadSound(1, self->actrl);
++		self->sounds_loaded = FALSE;
++	}
++	if(self->actrl) {
++		AHI_FreeAudio(self->actrl);
++		self->actrl = NULL;
++	}
++	if(self->mixsig != -1) {
++		FreeSignal(self->mixsig);
++		self->mixsig = -1;
++	}
++}
++
 +static int ALCplaybackAHI_musicProc(ALCplaybackAHI *self) {
 +	ALCdevice *device = STATIC_CAST(ALCbackend, self)->mDevice;
 +	struct Library *AHIBase = self->ahibase;
 +	ALint frames = self->frames;
++	int i;
 +
 +	self->mixsig = AllocSignal(-1);
 +	if(self->mixsig == -1)
-+		return 1;
++		goto fail;
++
++	self->actrl = ALCplaybackAHI_allocMusic(self);
++	if(!self->actrl) {
++		AHI_ERR("AHI_AllocAudio for the Music unit failed\n");
++		goto fail;
++	}
++	for(i = 0; i < 2; i++) {
++		self->sample[i].ahisi_Type = self->ahi_fmt;
++		self->sample[i].ahisi_Address = self->mix_data[i];
++		self->sample[i].ahisi_Length = frames;
++		if(AHI_LoadSound(i, AHIST_DYNAMICSAMPLE, &self->sample[i], self->actrl) != AHIE_OK) {
++			AHI_ERR("AHI_LoadSound failed\n");
++			if(i)
++				AHI_UnloadSound(0, self->actrl);
++			goto fail;
++		}
++	}
++	self->sounds_loaded = TRUE;
 +
 +	ALCplaybackAHI_lock(self);
 +	aluMixData(device, self->mix_data[0], frames);
@@ -188,6 +276,8 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +	self->nextsound = 1;
 +	self->queuedsound = 0;
 +	self->mixtask = FindTask(NULL);
++	/* The buffers hold device->Frequency samples; AHI resamples them if its
++	   mixing frequency is not the one reset() found. */
 +	AHI_Play(self->actrl,
 +		AHIP_BeginChannel, 0,
 +		AHIP_Freq,   self->mixfreq,
@@ -199,10 +289,9 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +	if(AHI_ControlAudio(self->actrl, AHIC_Play, TRUE, TAG_DONE) != AHIE_OK) {
 +		AHI_ERR("AHIC_Play failed\n");
 +		self->mixtask = NULL;
-+		FreeSignal(self->mixsig);
-+		self->mixsig = -1;
-+		return 1;
++		goto fail;
 +	}
++	self->started = 1;
 +
 +	while(!self->killNow && ATOMIC_LOAD(&device->Connected, almemory_order_acquire)) {
 +		ULONG sigs = Wait((1UL << self->mixsig) | SIGBREAKF_CTRL_C);
@@ -221,10 +310,14 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +
 +	AHI_ControlAudio(self->actrl, AHIC_Play, FALSE, TAG_DONE);
 +	self->mixtask = NULL;
-+	FreeSignal(self->mixsig);
-+	self->mixsig = -1;
++	ALCplaybackAHI_freeMusic(self);
 +
 +	return 0;
++
++fail:
++	ALCplaybackAHI_freeMusic(self);
++	self->started = -1;
++	return 1;
 +}
 +
 +static int ALCplaybackAHI_unitProc(ALCplaybackAHI *self) {
@@ -420,11 +513,8 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +}
 +
 +static void ALCplaybackAHI_close(ALCplaybackAHI *self) {
-+	if(self->actrl) {
-+		struct Library *AHIBase = self->ahibase;
-+		AHI_FreeAudio(self->actrl);
-+		self->actrl = NULL;
-+	}
++	/* the Music unit's AHIAudioCtrl belongs to the mixer thread, which has
++	   freed it by the time the device is closed */
 +	self->ahibase = NULL;
 +
 +	if(self->ahir[0])
@@ -453,26 +543,19 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +
 +	if(self->unit == AHI_MUSIC_UNIT) {
 +		struct Library *AHIBase = self->ahibase;
++		struct AHIAudioCtrl *actrl;
 +		IPTR freq = 0;
 +
-+		if(self->actrl) {
-+			AHI_FreeAudio(self->actrl);
-+			self->actrl = NULL;
-+		}
-+		self->soundhook.h_Entry = (HOOKFUNC)ALCplaybackAHI_soundFunc;
-+		self->soundhook.h_Data = self;
-+		self->actrl = AHI_AllocAudio(
-+			AHIA_AudioID,   AHI_DEFAULT_ID,
-+			AHIA_MixFreq,   AHI_DEFAULT_FREQ,
-+			AHIA_Channels,  1,
-+			AHIA_Sounds,    2,
-+			AHIA_SoundFunc, (IPTR)&self->soundhook,
-+			TAG_DONE);
-+		if(!self->actrl) {
++		/* Only to learn the Music unit's mixing frequency, so that OpenAL
++		   mixes at it. It is released again at once: the one that plays is
++		   allocated by the mixer thread, which has to make all its calls. */
++		actrl = ALCplaybackAHI_allocMusic(self);
++		if(!actrl) {
 +			AHI_ERR("AHI_AllocAudio for the Music unit failed\n");
 +			return ALC_FALSE;
 +		}
-+		AHI_ControlAudio(self->actrl, AHIC_MixFreq_Query, (IPTR)&freq, TAG_DONE);
++		AHI_ControlAudio(actrl, AHIC_MixFreq_Query, (IPTR)&freq, TAG_DONE);
++		AHI_FreeAudio(actrl);
 +		if(freq)
 +			device->Frequency = freq;
 +		self->mixfreq = device->Frequency;
@@ -498,36 +581,22 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +	self->mix_data[1] = AllocVec(self->data_size, MEMF_PUBLIC | MEMF_CLEAR);
 +
 +	if(self->mix_data[0] != NULL && self->mix_data[1] != NULL) {
-+		if(self->unit == AHI_MUSIC_UNIT) {
-+			struct Library *AHIBase = self->ahibase;
-+			int i;
-+
-+			if(!self->actrl)
-+				goto fail;
-+			for(i = 0; i < 2; i++) {
-+				self->sample[i].ahisi_Type = self->ahi_fmt;
-+				self->sample[i].ahisi_Address = self->mix_data[i];
-+				self->sample[i].ahisi_Length = self->frames;
-+				if(AHI_LoadSound(i, AHIST_DYNAMICSAMPLE, &self->sample[i], self->actrl) != AHIE_OK) {
-+					if(i)
-+						AHI_UnloadSound(0, self->actrl);
-+					goto fail;
-+				}
-+			}
-+			self->sounds_loaded = TRUE;
-+		}
 +		self->killNow = 0;
-+		if(althrd_create(&self->thread, ALCplaybackAHI_mixerProc, self) == althrd_success)
-+			return ALC_TRUE;
-+		if(self->sounds_loaded) {
-+			struct Library *AHIBase = self->ahibase;
-+			AHI_UnloadSound(0, self->actrl);
-+			AHI_UnloadSound(1, self->actrl);
-+			self->sounds_loaded = FALSE;
++		self->started = 0;
++		if(althrd_create(&self->thread, ALCplaybackAHI_mixerProc, self) == althrd_success) {
++			int res;
++
++			if(self->unit != AHI_MUSIC_UNIT)
++				return ALC_TRUE;
++			/* the thread allocates the Music unit and starts it playing */
++			while(self->started == 0)
++				al_nssleep(1000000);
++			if(self->started > 0)
++				return ALC_TRUE;
++			althrd_join(self->thread, &res);
 +		}
 +	}
 +
-+fail:
 +	FreeVec(self->mix_data[1]);
 +	FreeVec(self->mix_data[0]);
 +	self->mix_data[0] = self->mix_data[1] = NULL;
@@ -547,13 +616,6 @@ diff -ruN openal-soft-1.19.1/Alc/backends/ahi.c openal-soft-1.19.1.aros/Alc/back
 +	if((task = self->mixtask) != NULL)
 +		Signal(task, SIGBREAKF_CTRL_C);
 +	althrd_join(self->thread, &res);
-+
-+	if(self->sounds_loaded) {
-+		struct Library *AHIBase = self->ahibase;
-+		AHI_UnloadSound(0, self->actrl);
-+		AHI_UnloadSound(1, self->actrl);
-+		self->sounds_loaded = FALSE;
-+	}
 +
 +	FreeVec(self->mix_data[1]);
 +	FreeVec(self->mix_data[0]);
@@ -659,9 +721,9 @@ diff -ruN openal-soft-1.19.1/Alc/bformatdec.h openal-soft-1.19.1.aros/Alc/bforma
  
  struct AmbDecConf;
 diff -ruN openal-soft-1.19.1/Alc/helpers.c openal-soft-1.19.1.aros/Alc/helpers.c
---- openal-soft-1.19.1/Alc/helpers.c	2018-10-11 22:05:31.000000000 +0000
-+++ openal-soft-1.19.1.aros/Alc/helpers.c	2025-08-02 21:20:18.908066022 +0000
-@@ -102,13 +102,19 @@
+--- openal-soft-1.19.1/Alc/helpers.c	2018-10-11 23:05:31.000000000 +0100
++++ openal-soft-1.19.1.aros/Alc/helpers.c	2026-12-03 12:56:52.696493830 +0000
+@@ -102,13 +102,22 @@
  #ifndef _WIN32
  #include <sys/types.h>
  #include <sys/stat.h>
@@ -677,11 +739,56 @@ diff -ruN openal-soft-1.19.1/Alc/helpers.c openal-soft-1.19.1.aros/Alc/helpers.c
 +#if (defined __amigaos4__) || (defined __AROS__)
 +#include <proto/exec.h>
 +#endif
++#if defined(__AROS__)
++#include <proto/dos.h>
++#endif
 +
  #include "alMain.h"
  #include "alu.h"
  #include "cpu_caps.h"
-@@ -980,6 +986,7 @@
+@@ -683,6 +692,28 @@
+     char *pathname = NULL;
+     size_t pathlen;
+ 
++#ifdef __AROS__
++    /* There is no /proc. In a program that uses Unix path semantics (built
++     * with -nix), "/proc/self/exe" even names a volume called "proc", and
++     * looking it up brings up an "insert volume" requester. dos.library
++     * knows the program's name; the directory is left empty, as it is when
++     * the name has no directory part on other systems. */
++    {
++        char progname[256];
++
++        if(path) alstr_clear(path);
++        if(fname)
++        {
++            if(GetProgramName(progname, sizeof(progname)))
++                alstr_copy_cstr(fname, FilePart(progname));
++            else
++                alstr_clear(fname);
++        }
++        TRACE("Got: %s, %s\n", path ? alstr_get_cstr(*path) : "(none)", fname ? alstr_get_cstr(*fname) : "(none)");
++        return;
++    }
++#endif
++
+ #ifdef __FreeBSD__
+     int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1 };
+     if(sysctl(mib, 4, NULL, &pathlen, NULL, 0) == -1)
+@@ -928,7 +959,12 @@
+ 
+         // Search global data dirs
+         if((str=getenv("XDG_DATA_DIRS")) == NULL || str[0] == '\0')
++#ifdef __AROS__
++            /* no /usr: looking there makes DOS ask for a volume "usr" */
++            str = "";
++#else
+             str = "/usr/local/share/:/usr/share/";
++#endif
+ 
+         next = str;
+         while((str=next) != NULL && str[0] != '\0')
+@@ -980,6 +1016,7 @@
          return ret;
      }
  
@@ -689,7 +796,7 @@ diff -ruN openal-soft-1.19.1/Alc/helpers.c openal-soft-1.19.1.aros/Alc/helpers.c
      ptr = mmap(NULL, sbuf.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
      if(ptr == MAP_FAILED)
      {
-@@ -987,6 +994,7 @@
+@@ -987,6 +1024,7 @@
          close(fd);
          return ret;
      }
@@ -697,7 +804,7 @@ diff -ruN openal-soft-1.19.1/Alc/helpers.c openal-soft-1.19.1.aros/Alc/helpers.c
  
      ret.fd = fd;
      ret.ptr = ptr;
-@@ -996,7 +1004,9 @@
+@@ -996,7 +1034,9 @@
  
  void UnmapFileMem(const struct FileMapping *mapping)
  {
@@ -707,7 +814,7 @@ diff -ruN openal-soft-1.19.1/Alc/helpers.c openal-soft-1.19.1.aros/Alc/helpers.c
      close(mapping->fd);
  }
  
-@@ -1010,6 +1020,12 @@
+@@ -1010,6 +1050,12 @@
  #ifdef _WIN32
      if(RTPrioLevel > 0)
          failed = !SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
