@@ -244,7 +244,7 @@ index 8f35f833..10780218 100644
  #else
    MOZ_RELEASE_ASSERT(mprotect(region, length, int(prot)) == 0);
 diff --git a/js/src/jit/ProcessExecutableMemory.cpp b/js/src/jit/ProcessExecutableMemory.cpp
-index 0c00b17c..71423243 100644
+index 0c00b17c..1ee82a7a 100644
 --- a/js/src/jit/ProcessExecutableMemory.cpp
 +++ b/js/src/jit/ProcessExecutableMemory.cpp
 @@ -31,8 +31,8 @@
@@ -258,7 +258,7 @@ index 0c00b17c..71423243 100644
  #    include <cstdlib>
  #  else
  // Nothing.
-@@ -398,8 +398,10 @@ static void DecommitPages(void* addr, size_t bytes) {
+@@ -398,10 +398,20 @@ static void DecommitPages(void* addr, size_t bytes) {
      MOZ_CRASH("DecommitPages failed");
    }
  }
@@ -269,9 +269,19 @@ index 0c00b17c..71423243 100644
 +// readable, writable and executable.
 +#  if defined(JS_CODEGEN_WASM32) || defined(__AROS__)
  static void* ReserveProcessExecutableMemory(size_t bytes) {
++#    if defined(__AROS__)
++  void* p = nullptr;
++  if (posix_memalign(&p, ExecutableCodePageSize, bytes) != 0) {
++    return nullptr;
++  }
++  return p;
++#    else
    return malloc(bytes);
++#    endif
  }
-@@ -979,6 +981,8 @@ bool js::jit::ReprotectRegion(void* start, size_t size,
+ 
+ static void DeallocateProcessExecutableMemory(void* addr, size_t bytes) {
+@@ -979,6 +989,8 @@ bool js::jit::ReprotectRegion(void* start, size_t size,
    if (!VirtualAlloc(pageStart, size, MEM_COMMIT, flags)) {
      return false;
    }
@@ -280,6 +290,94 @@ index 0c00b17c..71423243 100644
  #  else
    unsigned flags = ProtectionSettingToFlags(protection);
    if (mprotect(pageStart, size, flags)) {
+diff --git a/js/src/jit/ProcessExecutableMemory.h b/js/src/jit/ProcessExecutableMemory.h
+index 9073d30e..ba14ccb7 100644
+--- a/js/src/jit/ProcessExecutableMemory.h
++++ b/js/src/jit/ProcessExecutableMemory.h
+@@ -14,7 +14,8 @@ namespace jit {
+ 
+ // Limit on the number of bytes of executable memory to prevent JIT spraying
+ // attacks.
+-#if JS_BITS_PER_WORD == 32
++#if JS_BITS_PER_WORD == 32 || defined(__AROS__)
++// (AROS: the whole region is allocated, not just reserved.)
+ static const size_t MaxCodeBytesPerProcess = 140 * 1024 * 1024;
+ #else
+ // This is the largest number which satisfies various alignment static
+diff --git a/js/src/jit/moz.build b/js/src/jit/moz.build
+index f5de9844..73f9aa58 100644
+--- a/js/src/jit/moz.build
++++ b/js/src/jit/moz.build
+@@ -255,6 +255,8 @@ elif CONFIG["JS_CODEGEN_RISCV64"]:
+     ]
+     if CONFIG["JS_SIMULATOR_RISCV64"]:
+         UNIFIED_SOURCES += ["riscv64/Simulator-riscv64.cpp"]
++    if CONFIG["OS_ARCH"] == "AROS":
++        SOURCES += ["riscv64/FlushICache-aros.cpp"]
+ elif CONFIG["JS_CODEGEN_WASM32"]:
+     UNIFIED_SOURCES += [
+         "wasm32/CodeGenerator-wasm32.cpp",
+diff --git a/js/src/jit/riscv64/Architecture-riscv64.cpp b/js/src/jit/riscv64/Architecture-riscv64.cpp
+index ea4a364b..734c1f3d 100644
+--- a/js/src/jit/riscv64/Architecture-riscv64.cpp
++++ b/js/src/jit/riscv64/Architecture-riscv64.cpp
+@@ -72,10 +72,17 @@ uint32_t FloatRegister::GetPushSizeInBytes(
+ 
+   return s.size() * sizeof(double);
+ }
++#if defined(__AROS__)
++extern "C" void js_aros_flush_icache(void* code, unsigned long size);
++#endif
++
+ void FlushICache(void* code, size_t size) {
+ #if defined(JS_SIMULATOR)
+   js::jit::SimulatorProcess::FlushICache(code, size);
+ 
++#elif defined(__AROS__)
++  js_aros_flush_icache(code, size);
++
+ #elif defined(__linux__)
+ #  if defined(__GNUC__)
+   intptr_t end = reinterpret_cast<intptr_t>(code) + size;
+diff --git a/js/src/jit/riscv64/FlushICache-aros.cpp b/js/src/jit/riscv64/FlushICache-aros.cpp
+new file mode 100644
+index 00000000..5ba865d8
+--- /dev/null
++++ b/js/src/jit/riscv64/FlushICache-aros.cpp
+@@ -0,0 +1,14 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++// The instruction cache flush of AROS, in a file of its own: the system
++// headers define macros that the engine's sources cannot live with.
++
++#include <exec/execbase.h>
++#include <proto/exec.h>
++
++extern "C" void js_aros_flush_icache(void* code, unsigned long size) {
++  // exec.library flushes on every hart, not only the calling one.
++  CacheClearE(code, size, CACRF_ClearI);
++}
+diff --git a/js/src/jit/riscv64/constant/Base-constant-riscv.h b/js/src/jit/riscv64/constant/Base-constant-riscv.h
+index 929ccd67..d114bcef 100644
+--- a/js/src/jit/riscv64/constant/Base-constant-riscv.h
++++ b/js/src/jit/riscv64/constant/Base-constant-riscv.h
+@@ -3,6 +3,14 @@
+ // found in the LICENSE file.
+ #ifndef jit_riscv64_constant_Base_constant_riscv__h_
+ #define jit_riscv64_constant_Base_constant_riscv__h_
++
++#include "mozilla/Assertions.h"
++#include "mozilla/Types.h"
++
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++
+ namespace js {
+ namespace jit {
+ 
 diff --git a/js/src/moz.build b/js/src/moz.build
 index b2befdb3..9b280962 100644
 --- a/js/src/moz.build
@@ -382,6 +480,70 @@ index 1594bf7e..229ab89e 100644
  #  include <sys/mman.h>
  #endif
  #include <type_traits>
+diff --git a/js/src/wasm/WasmSignalHandlers.cpp b/js/src/wasm/WasmSignalHandlers.cpp
+index f838b7be..4f00fca2 100644
+--- a/js/src/wasm/WasmSignalHandlers.cpp
++++ b/js/src/wasm/WasmSignalHandlers.cpp
+@@ -43,7 +43,13 @@ using namespace js::wasm;
+ 
+ using mozilla::DebugOnly;
+ 
+-#if !defined(JS_CODEGEN_NONE)
++// AROS has no POSIX signals with machine contexts: no trap handlers, which
++// leaves WebAssembly unavailable (the JavaScript JITs do not need them).
++#if defined(JS_CODEGEN_NONE) || defined(__AROS__)
++#  define WASM_NO_SIGNAL_HANDLERS
++#endif
++
++#if !defined(WASM_NO_SIGNAL_HANDLERS)
+ 
+ // =============================================================================
+ // This following pile of macros and includes defines the ToRegisterState() and
+@@ -813,7 +819,7 @@ static ExclusiveData<InstallState> sEagerInstallState(
+ #endif  // !(JS_CODEGEN_NONE)
+ 
+ void wasm::EnsureEagerProcessSignalHandlers() {
+-#ifdef JS_CODEGEN_NONE
++#ifdef WASM_NO_SIGNAL_HANDLERS
+   // If there is no JIT, then there should be no Wasm signal handlers.
+   return;
+ #else
+@@ -888,7 +894,7 @@ void wasm::EnsureEagerProcessSignalHandlers() {
+ #endif
+ }
+ 
+-#ifndef JS_CODEGEN_NONE
++#ifndef WASM_NO_SIGNAL_HANDLERS
+ static ExclusiveData<InstallState> sLazyInstallState(
+     mutexid::WasmSignalInstallState);
+ 
+@@ -931,7 +937,7 @@ static bool EnsureLazyProcessSignalHandlers() {
+ #endif  // JS_CODEGEN_NONE
+ 
+ bool wasm::EnsureFullSignalHandlers(JSContext* cx) {
+-#ifdef JS_CODEGEN_NONE
++#ifdef WASM_NO_SIGNAL_HANDLERS
+   return false;
+ #else
+   if (cx->wasm().triedToInstallSignalHandlers) {
+@@ -980,7 +986,7 @@ bool wasm::EnsureFullSignalHandlers(JSContext* cx) {
+ 
+ bool wasm::MemoryAccessTraps(const RegisterState& regs, uint8_t* addr,
+                              uint32_t numBytes, uint8_t** newPC) {
+-#ifdef JS_CODEGEN_NONE
++#ifdef WASM_NO_SIGNAL_HANDLERS
+   return false;
+ #else
+   const wasm::CodeSegment* codeSegment = wasm::LookupCodeSegment(regs.pc);
+@@ -1048,7 +1054,7 @@ bool wasm::MemoryAccessTraps(const RegisterState& regs, uint8_t* addr,
+ 
+ bool wasm::HandleIllegalInstruction(const RegisterState& regs,
+                                     uint8_t** newPC) {
+-#ifdef JS_CODEGEN_NONE
++#ifdef WASM_NO_SIGNAL_HANDLERS
+   return false;
+ #else
+   const wasm::CodeSegment* codeSegment = wasm::LookupCodeSegment(regs.pc);
 diff --git a/mfbt/Poison.cpp b/mfbt/Poison.cpp
 index d4ec08e7..642e6d69 100644
 --- a/mfbt/Poison.cpp

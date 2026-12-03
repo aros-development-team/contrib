@@ -18,8 +18,11 @@
 #  --enable-rust), so the port is only built when the tree has one.
 #
 #  AROS specifics (see the patch):
-#    - no JIT: the engine runs its interpreter only (--disable-jit). The JIT
-#      back ends want mmap()/mprotect() and signal handlers.
+#    - the JIT compilers are on (x86_64, riscv64). Their code lives in one
+#      140 MB block of ordinary memory (AROS memory is executable and there
+#      is no mmap()/mprotect()), allocated when the engine starts.
+#    - no WebAssembly: its trap handling needs POSIX signal handlers with
+#      machine contexts.
 #    - no mmap(): GC chunks, array buffers and the like come from
 #      posix_memalign(), through the code paths Mozilla wrote for WASI.
 #    - no position independent code (the AROS loader has no GOT support):
@@ -108,7 +111,7 @@ $(MOZJS_MOZCONFIG) : $(TOP)/$(CURDIR)/mmakefile
 	$(Q)$(ECHO) "ac_add_options --target=$(AROS_TARGET_CPU)-pc-aros" >> $@
 	$(Q)$(ECHO) "ac_add_options --disable-shared-js"                >> $@
 	$(Q)$(ECHO) "ac_add_options --disable-jemalloc"                 >> $@
-	$(Q)$(ECHO) "ac_add_options --disable-jit"                      >> $@
+	$(Q)$(ECHO) "ac_add_options --enable-jit"                       >> $@
 	$(Q)$(ECHO) "ac_add_options --without-intl-api"                 >> $@
 	$(Q)$(ECHO) "ac_add_options --disable-js-shell"                 >> $@
 	$(Q)$(ECHO) "ac_add_options --disable-tests"                    >> $@
