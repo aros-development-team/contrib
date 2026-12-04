@@ -48,7 +48,8 @@ include $(SRCDIR)/config/aros-contrib.cfg
 #MM     workbench-libs-mozjs-build workbench-libs-mozjs-install
 
 #MM workbench-libs-mozjs-crates : workbench-libs-mozjs-fetch rust-crates-libc rust-crates-getrandom02
-#MM workbench-libs-mozjs-build : workbench-libs-mozjs-crates tools-crosstools-rust
+#MM workbench-libs-mozjs-build : workbench-libs-mozjs-crates tools-crosstools-rust \
+#MM     tools-crosstools-rust-cbindgen
 #MM workbench-libs-mozjs-install : workbench-libs-mozjs-build
 
 linklibs-mozjs :
