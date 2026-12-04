@@ -252,8 +252,19 @@ $(AROS_LIB)/pkgconfig/sdl2.pc: $(ARCHSRCDIR)/sdl2.pc.in | $(AROS_LIB)/pkgconfig
 		$< > $@
 	$(Q)$(CHMOD) a+x $@
 
+$(AROS_LIB)/cmake/SDL2:
+	%mkdir_q dir=$@
+
+# The other SDL2 packages install a cmake config of their own; SDL2 itself is
+# built here rather than through its cmake install, so this one is ours to
+# provide. Without it find_package(SDL2 CONFIG) resolves the host's SDL2.
+$(AROS_LIB)/cmake/SDL2/SDL2Config.cmake: $(SRCDIR)/$(CURDIR)/SDL2Config.cmake | $(AROS_LIB)/cmake/SDL2
+	$(Q)$(ECHO) Generating cmake/SDL2/SDL2Config.cmake ...
+	$(Q)$(CP) $< $@
+
 #MM
-SDL2-aros-genfiles : $(AROS_DEVELOPER)/bin/sdl2-config $(AROS_LIB)/pkgconfig/sdl2.pc
+SDL2-aros-genfiles : $(AROS_DEVELOPER)/bin/sdl2-config $(AROS_LIB)/pkgconfig/sdl2.pc \
+                     $(AROS_LIB)/cmake/SDL2/SDL2Config.cmake
 	$(Q)$(NOP)
 
 #MM SDL2-aros-copy-includes : contrib-sdl2-fetch
