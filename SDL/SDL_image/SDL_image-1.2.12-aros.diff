@@ -42,3 +42,22 @@ diff -ruN SDL_image-1.2.12/IMG_png.c SDL_image-1.2.12.aros/IMG_png.c
  #ifndef LIBPNG_VERSION_12
  	jmp_buf* (*png_set_longjmp_fn) (png_structp, png_longjmp_ptr, size_t);
  #endif
+diff -ruN SDL_image-1.2.12/config.sub SDL_image-1.2.12.aros/config.sub
+--- SDL_image-1.2.12/config.sub	2012-01-21 01:51:33.000000000 +0000
++++ SDL_image-1.2.12.aros/config.sub	2026-12-03 20:00:00.000000000 +0000
+@@ -287,6 +287,7 @@
+ 	| pdp10 | pdp11 | pj | pjl \
+ 	| powerpc | powerpc64 | powerpc64le | powerpcle | ppcbe \
+ 	| pyramid \
++	| riscv | riscv32 | riscv64 \
+ 	| rx \
+ 	| score \
+ 	| sh | sh[1234] | sh[24]a | sh[24]aeb | sh[23]e | sh[34]eb | sheb | shbe | shle | sh[1234]le | sh3ele \
+@@ -372,6 +373,7 @@
+ 	| pdp10-* | pdp11-* | pj-* | pjl-* | pn-* | power-* \
+ 	| powerpc-* | powerpc64-* | powerpc64le-* | powerpcle-* | ppcbe-* \
+ 	| pyramid-* \
++	| riscv-* | riscv32-* | riscv64-* \
+ 	| romp-* | rs6000-* | rx-* \
+ 	| sh-* | sh[1234]-* | sh[24]a-* | sh[24]aeb-* | sh[23]e-* | sh[34]eb-* | sheb-* | shbe-* \
+ 	| shle-* | sh[1234]le-* | sh3ele-* | sh64-* | sh64le-* \
