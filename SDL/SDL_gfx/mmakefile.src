@@ -25,6 +25,6 @@ REPOSITORIES := http://www.ferzkopp.net/Software/SDL_gfx-2.0 \
  https://mirror.sobukus.de/files/grimoire/libs \
  http://bbgentoo.ilb.ru/distfiles
 
-%fetch_and_build_gnu_development package=SDL_gfx version=2.0.22 patch=no \
+%fetch_and_build_gnu_development package=SDL_gfx version=2.0.22 patch=yes \
      package_repo=$(REPOSITORIES) \
      suffixes="tar.gz" extraoptions="$(DISABLE_MMX) libdir=$(AROS_LIB)" nlsflag=no
