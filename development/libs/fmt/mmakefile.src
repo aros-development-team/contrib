@@ -30,7 +30,11 @@ FMTARCHSRCDIR   := $(PORTSDIR)/fmt/$(FMTARCHBASE)
 CXXFILES := $(FMTARCHSRCDIR)/src/format
 
 USER_INCLUDES := -I$(FMTARCHSRCDIR)/include
-USER_CXXFLAGS := -std=gnu++20 $(CFLAGS_EXCEPTIONS)
+# The newest C++ standard the target compiler was probed to accept. The
+# default m68k toolchain is gcc 6, which has no gnu++20, and {fmt} builds
+# with anything from C++11 up.
+FMTCXXSTD := $(firstword $(CXXFLAGS_GNU20) $(CXXFLAGS_GNU17) $(CXXFLAGS_GNU14) $(CXXFLAGS_GNU11))
+USER_CXXFLAGS := $(FMTCXXSTD) $(CFLAGS_EXCEPTIONS)
 
 %build_linklib mmake=linklibs-fmt libname=fmt cxxfiles="$(CXXFILES)"
 
