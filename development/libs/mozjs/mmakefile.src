@@ -22,7 +22,8 @@
 #      140 MB block of ordinary memory (AROS memory is executable and there
 #      is no mmap()/mprotect()), allocated when the engine starts.
 #    - no WebAssembly: its trap handling needs POSIX signal handlers with
-#      machine contexts.
+#      machine contexts. Its intgemm intrinsics are dropped as well on
+#      the targets whose assembler cannot build their kernels.
 #    - no mmap(): GC chunks, array buffers and the like come from
 #      posix_memalign(), through the code paths Mozilla wrote for WASI.
 #    - no position independent code (the AROS loader has no GOT support):
@@ -105,6 +106,19 @@ $(MOZJS_CC) $(MOZJS_CXX) : $(TOP)/$(CURDIR)/mmakefile
 	$(Q)$(ECHO) 'exec $(if $(filter %-c++,$@),$(TARGET_CXX),$(TARGET_CC)) "$$@" $(TARGET_ISA_CFLAGS) -fno-PIC' >> $@
 	$(Q)chmod +x $@
 
+# On x86 the intgemm intrinsics bring in gemmology's AVX-VNNI kernel, which
+# the compiler emits with the {vex} prefixed VNNI instructions binutils only
+# learned in 2.36. Ask the assembler, and only give up the intrinsics where
+# it cannot take them.
+ifneq ($(filter i386 x86_64,$(AROS_TARGET_CPU)),)
+MOZJS_INTGEMM_CHECK = \
+    if ! $(ECHO) '{vex} vpdpbusd %ymm0,%ymm0,%ymm0' | $(AS) -o /dev/null - > /dev/null 2>&1; then \
+        $(ECHO) "ac_add_options --disable-wasm-moz-intgemm" >> $@; \
+    fi
+else
+MOZJS_INTGEMM_CHECK = $(NOP)
+endif
+
 $(MOZJS_MOZCONFIG) : $(TOP)/$(CURDIR)/mmakefile
 	%mkdirs_q $(dir $@)
 	$(Q)$(ECHO) "ac_add_options --enable-project=js"                 > $@
@@ -122,6 +136,7 @@ $(MOZJS_MOZCONFIG) : $(TOP)/$(CURDIR)/mmakefile
 	$(Q)$(ECHO) "ac_add_options --disable-debug-symbols"            >> $@
 	$(Q)$(ECHO) "ac_add_options --enable-optimize"                  >> $@
 	$(Q)$(ECHO) "ac_add_options --with-system-zlib"                 >> $@
+	$(Q)$(MOZJS_INTGEMM_CHECK)
 	$(Q)$(ECHO) "mk_add_options MOZ_OBJDIR=$(MOZJS_OBJDIR)"         >> $@
 
 # mach must not download anything (the python and Rust packages it needs are
