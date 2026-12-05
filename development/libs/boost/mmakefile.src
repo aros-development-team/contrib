@@ -14,7 +14,7 @@ boostlib-buildflag := $(GENDIR)/$(CURDIR)/.buildflag-boostlib-$(BOOSTVERSION)-$(
 boostlib-installflag := $(GENDIR)/$(CURDIR)/.installflag-boostlib-$(BOOSTVERSION)-$(AROS_TARGET_CPU)
 
 #MM- contrib-development-complete : development-libs-boost
-#MM development-libs-boost : development-libs-boost-copy-src
+#MM development-libs-boost : development-libs-boost-copy-src development-libs-boost-cmake
 #MM- development-libs-boost-quick : development-libs-boost
 #MM- development-libs-boost-copy-src : compiler-boost-fetch
 
@@ -38,5 +38,20 @@ development-libs-boost:
 		cp $(GENDIR)/$(CURDIR)/stage/lib/lib*.a $(AROS_DEVELOPER)/lib && \
 		$(TOUCH) $(boostlib-installflag) ; \
 	fi
+
+# Boost is built with b2 and installed by hand, so the SDK has none of
+# Boost's own cmake files; without these find_package(Boost CONFIG) fails.
+BOOSTCMAKEDIR := $(AROS_LIB)/cmake/Boost
+
+$(BOOSTCMAKEDIR)/%.cmake : $(SRCDIR)/$(CURDIR)/%.cmake | $(BOOSTCMAKEDIR)
+	$(Q)$(ECHO) Generating cmake/Boost/$(notdir $@) ...
+	$(Q)$(CP) $< $@
+
+#MM
+development-libs-boost-cmake : $(BOOSTCMAKEDIR)/BoostConfig.cmake $(BOOSTCMAKEDIR)/BoostConfigVersion.cmake
+	$(Q)$(NOP)
+
+$(BOOSTCMAKEDIR) :
+	$(Q)$(MKDIR) -p $@
 
 %common
