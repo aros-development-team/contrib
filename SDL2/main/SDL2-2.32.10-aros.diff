@@ -12,8 +12,8 @@ diff -ruN SDL2-2.32.10/include/begin_code.h SDL2-2.32.10.aros/include/begin_code
  #   define DECLSPEC
 diff -ruN SDL2-2.32.10/include/SDL_config_aros.h SDL2-2.32.10.aros/include/SDL_config_aros.h
 --- SDL2-2.32.10/include/SDL_config_aros.h	1970-01-01 00:00:00.000000000 +0000
-+++ SDL2-2.32.10.aros/include/SDL_config_aros.h	2025-12-08 05:27:13.152122789 +0000
-@@ -0,0 +1,481 @@
++++ SDL2-2.32.10.aros/include/SDL_config_aros.h	2026-11-11 06:59:58.035245656 +0000
+@@ -0,0 +1,490 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2022 Sam Lantinga <slouken@libsdl.org>
@@ -83,10 +83,19 @@ diff -ruN SDL2-2.32.10/include/SDL_config_aros.h SDL2-2.32.10.aros/include/SDL_c
 +/* #undef HAVE_LIBUNWIND_H */
 +
 +/* C library functions */
-+#define HAVE_MALLOC 1
-+#define HAVE_CALLOC 1
-+#define HAVE_REALLOC    1
-+#define HAVE_FREE   1
++
++/* SDL owns its heap on AROS: src/stdlib/aros/SDL_arosmem.c serves
++ * SDL_malloc() and friends from one exec pool belonging to SDL2.library.
++ * stdc.library's pools are per opener, and SDL keeps library-global objects
++ * (TLS list, format cache, ...) that must outlive the client that made them.
++ *
++ * dlmalloc in SDL_malloc.c is not the alternative: it wants mmap() or
++ * sbrk(), and AROS has neither. */
++#define SDL_MEMORY_AROS 1
++/* #undef HAVE_MALLOC */
++/* #undef HAVE_CALLOC */
++/* #undef HAVE_REALLOC */
++/* #undef HAVE_FREE */
 +#define HAVE_ALLOCA 1
 +//#ifndef __WIN32__ /* Don't use C runtime versions of these on Windows */
 +//#define HAVE_GETENV 1
@@ -4241,8 +4250,19 @@ diff -ruN SDL2-2.32.10/src/render/opengl/SDL_shaders_gl.c SDL2-2.32.10.aros/src/
  #include "SDL_shaders_gl.h"
 diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
 --- SDL2-2.32.10/src/SDL.c	2025-01-01 15:47:53.000000000 +0000
-+++ SDL2-2.32.10.aros/src/SDL.c	2026-11-10 15:00:05.501732494 +0000
-@@ -49,7 +49,6 @@
++++ SDL2-2.32.10.aros/src/SDL.c	2026-11-11 07:00:45.624232769 +0000
+@@ -24,6 +24,10 @@
+ #include "core/windows/SDL_windows.h"
+ #elif defined(__OS2__)
+ #include <stdlib.h> /* _exit() */
++#elif defined(__AROS__)
++/* Not unistd.h: _exit() lives in posixc. dos.library serves instead. */
++#include <proto/dos.h>
++#include <proto/exec.h>
+ #elif !defined(__WINRT__)
+ #include <unistd.h> /* _exit(), etc. */
+ #endif
+@@ -49,7 +53,6 @@
  #include "haptic/SDL_haptic_c.h"
  #include "joystick/SDL_joystick_c.h"
  #include "sensor/SDL_sensor_c.h"
@@ -4250,17 +4270,21 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
  
  /* Initialization/Cleanup routines */
  #ifndef SDL_TIMERS_DISABLED
-@@ -101,6 +100,9 @@
+@@ -101,6 +104,13 @@
      exit(exitcode);
  #elif defined(__HAIKU__)  /* Haiku has _Exit, but it's not marked noreturn. */
      _exit(exitcode);
 +#elif defined(__MORPHOS__)
 +    extern void (*morphos_exit)(int exitcode);
 +    morphos_exit(exitcode);
++#elif defined(__AROS__)
++    /* Native _exit(). RemTask() only because Exit() is not noreturn. */
++    Exit(exitcode);
++    RemTask(NULL);
  #elif defined(HAVE__EXIT) /* Upper case _Exit() */
      _Exit(exitcode);
  #else
-@@ -108,15 +110,13 @@
+@@ -108,15 +118,13 @@
  #endif
  }
  
@@ -4283,10 +4307,12 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
  
  /* Private helper to increment a subsystem's ref counter. */
  static void SDL_PrivateSubsystemRefCountIncr(Uint32 subsystem)
-@@ -180,36 +180,6 @@
+@@ -178,38 +186,8 @@
+ void SDL_SetMainReady(void)
+ {
      SDL_MainIsReady = SDL_TRUE;
- }
- 
+-}
+-
 -void SDL_InitMainThread(void)
 -{
 -    if (SDL_main_thread_initialized) {
@@ -4300,8 +4326,8 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
 -    SDL_LogInit();
 -
 -    SDL_main_thread_initialized = SDL_TRUE;
--}
--
+ }
+ 
 -static void SDL_QuitMainThread(void)
 -{
 -    if (!SDL_main_thread_initialized) {
@@ -4320,16 +4346,16 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
  int SDL_InitSubSystem(Uint32 flags)
  {
      Uint32 flags_initialized = 0;
-@@ -218,6 +188,8 @@
+@@ -217,6 +195,8 @@
+     if (!SDL_MainIsReady) {
          return SDL_SetError("Application didn't initialize properly, did you include SDL_main.h in the file containing your main() function?");
      }
- 
-+    SDL_LogInit();
 +
++    SDL_LogInit();
+ 
      /* Clear the error message */
      SDL_ClearError();
- 
-@@ -233,6 +205,10 @@
+@@ -233,6 +213,10 @@
      }
  #endif
  
@@ -4340,7 +4366,7 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
      /* Initialize the event subsystem */
      if (flags & SDL_INIT_EVENTS) {
  #ifndef SDL_EVENTS_DISABLED
-@@ -374,7 +350,7 @@
+@@ -374,7 +358,7 @@
          }
          SDL_PrivateSubsystemRefCountIncr(SDL_INIT_SENSOR);
          flags_initialized |= SDL_INIT_SENSOR;
@@ -4349,18 +4375,18 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
          SDL_SetError("SDL not built with sensor support");
          goto quit_and_error;
  #endif
-@@ -520,6 +496,10 @@
+@@ -519,6 +503,10 @@
+     SDL_HelperWindowDestroy();
  #endif
      SDL_QuitSubSystem(SDL_INIT_EVERYTHING);
- 
++
 +#ifndef SDL_TIMERS_DISABLED
 +    SDL_TicksQuit();
 +#endif
-+
+ 
  #ifdef SDL_USE_LIBDBUS
      SDL_DBus_Quit();
- #endif
-@@ -527,12 +507,14 @@
+@@ -527,12 +515,14 @@
      SDL_ClearHints();
      SDL_AssertionsQuit();
  
@@ -4376,7 +4402,7 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
  
      SDL_bInMainQuit = SDL_FALSE;
  }
-@@ -580,6 +562,8 @@
+@@ -580,6 +570,8 @@
      return "AIX";
  #elif defined(__ANDROID__)
      return "Android";
@@ -4385,7 +4411,7 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
  #elif defined(__BSDI__)
      return "BSDI";
  #elif defined(__DREAMCAST__)
-@@ -636,6 +620,8 @@
+@@ -636,6 +628,8 @@
      return "PlayStation 2";
  #elif defined(__PSP__)
      return "PlayStation Portable";
@@ -4464,19 +4490,22 @@ diff -ruN SDL2-2.32.10/src/SDL_hints.c SDL2-2.32.10.aros/src/SDL_hints.c
  {
 diff -ruN SDL2-2.32.10/src/SDL_log.c SDL2-2.32.10.aros/src/SDL_log.c
 --- SDL2-2.32.10/src/SDL_log.c	2025-01-01 15:47:53.000000000 +0000
-+++ SDL2-2.32.10.aros/src/SDL_log.c	2025-07-30 18:47:19.000000000 +0000
-@@ -40,6 +40,10 @@
- #include <android/log.h>
- #endif
++++ SDL2-2.32.10.aros/src/SDL_log.c	2026-11-11 07:00:45.600429534 +0000
+@@ -38,6 +38,13 @@
  
+ #if defined(__ANDROID__)
+ #include <android/log.h>
++#endif
++
 +#if defined(__MORPHOS__) || defined(__AROS__)
 +#include <proto/exec.h>
 +#endif
-+
- #include "stdlib/SDL_vacopy.h"
++#ifdef __AROS__
++#include <proto/dos.h>
+ #endif
  
- /* The size of the stack buffer to use for rendering log messages. */
-@@ -47,6 +51,7 @@
+ #include "stdlib/SDL_vacopy.h"
+@@ -47,6 +54,7 @@
  
  #define DEFAULT_CATEGORY -1
  
@@ -4484,7 +4513,7 @@ diff -ruN SDL2-2.32.10/src/SDL_log.c SDL2-2.32.10.aros/src/SDL_log.c
  typedef struct SDL_LogLevel
  {
      int category;
-@@ -296,6 +301,7 @@
+@@ -296,6 +304,7 @@
      }
      SDL_forced_priority = SDL_FALSE;
  }
@@ -4492,7 +4521,7 @@ diff -ruN SDL2-2.32.10/src/SDL_log.c SDL2-2.32.10.aros/src/SDL_log.c
  
  void SDL_Log(SDL_PRINTF_FORMAT_STRING const char *fmt, ...)
  {
-@@ -369,6 +375,7 @@
+@@ -369,6 +378,7 @@
      va_end(ap);
  }
  
@@ -4500,7 +4529,7 @@ diff -ruN SDL2-2.32.10/src/SDL_log.c SDL2-2.32.10.aros/src/SDL_log.c
  #ifdef __ANDROID__
  static const char *GetCategoryPrefix(int category)
  {
-@@ -573,6 +580,10 @@
+@@ -573,6 +583,32 @@
              (void)fclose(pFile);
          }
      }
@@ -4508,10 +4537,45 @@ diff -ruN SDL2-2.32.10/src/SDL_log.c SDL2-2.32.10.aros/src/SDL_log.c
 +	{
 +    	NewRawDoFmt("%s: %s\n", (APTR)1, NULL, SDL_priority_prefixes[priority], message);
 +	}
++#ifdef __AROS__
++	{
++		/* NewRawDoFmt() above goes to the raw debug console, which someone
++		 * running the app from a Shell never sees. Echo it there too, through
++		 * dos.library rather than stdio - reaching for fprintf() here is what
++		 * made the library depend on stdcio.library.
++		 *
++		 * Output() is NULL when the app was started from Workbench, and
++		 * Write() takes raw bytes, so a '%' in the message cannot be mistaken
++		 * for a format specifier. */
++		BPTR out = Output();
++
++		if (out) {
++			const char *prefix = SDL_priority_prefixes[priority];
++
++			Write(out, (APTR)prefix, SDL_strlen(prefix));
++			Write(out, (APTR)": ", 2);
++			Write(out, (APTR)message, SDL_strlen(message));
++			Write(out, (APTR)"\n", 1);
++		}
++	}
++#endif
  #elif defined(__3DS__)
      {
          FILE *pFile;
-@@ -607,5 +618,6 @@
+@@ -583,7 +619,11 @@
+         }
+     }
+ #endif
+-#if defined(HAVE_STDIO_H) && \
++/* AROS/MorphOS already emitted the line through NewRawDoFmt() above; this
++ * block is not part of that #elif chain, so without the exclusion every
++ * SDL_Log() went out twice - and the second copy is the only reason the
++ * library needs stdcio.library at all. */
++#if defined(HAVE_STDIO_H) && !defined(__AROS__) && !defined(__MORPHOS__) && \
+     !(defined(__APPLE__) && (defined(SDL_VIDEO_DRIVER_COCOA) || defined(SDL_VIDEO_DRIVER_UIKIT)))
+     fprintf(stderr, "%s: %s\n", SDL_priority_prefixes[priority], message);
+ #ifdef __NACL__
+@@ -607,5 +647,6 @@
      SDL_log_function = callback;
      SDL_log_userdata = userdata;
  }
@@ -12087,3 +12151,285 @@ diff -ruN SDL2-2.32.10/src/SDL_internal.h SDL2-2.32.10.aros/src/SDL_internal.h
  #endif /* SDL_internal_h_ */
  
  /* vi: set ts=4 sw=4 expandtab: */
+diff -ruN SDL2-2.32.10/src/stdlib/SDL_malloc.c SDL2-2.32.10.aros/src/stdlib/SDL_malloc.c
+--- SDL2-2.32.10/src/stdlib/SDL_malloc.c	2025-01-01 15:47:53.000000000 +0000
++++ SDL2-2.32.10.aros/src/stdlib/SDL_malloc.c	2026-11-11 06:59:47.049345970 +0000
+@@ -30,7 +30,14 @@
+ #include "SDL_atomic.h"
+ #include "SDL_error.h"
+ 
+-#ifndef HAVE_MALLOC
++#ifdef SDL_MEMORY_AROS
++#include "aros/SDL_arosmem.h"
++#endif
++
++/* dlmalloc below wants mmap()/sbrk() to get memory from, and AROS has
++ * neither — SDL_MEMORY_AROS supplies real_malloc() and friends from an exec
++ * pool instead, so the whole allocator can drop out of the build. */
++#if !defined(HAVE_MALLOC) && !defined(SDL_MEMORY_AROS)
+ #define LACKS_SYS_TYPES_H
+ #define LACKS_STDIO_H
+ #define LACKS_STRINGS_H
+@@ -5190,13 +5197,18 @@
+ 
+ */
+ 
+-#endif /* !HAVE_MALLOC */
++#endif /* !HAVE_MALLOC && !SDL_MEMORY_AROS */
+ 
+ #ifdef HAVE_MALLOC
+ static void* SDLCALL real_malloc(size_t s) { return malloc(s); }
+ static void* SDLCALL real_calloc(size_t n, size_t s) { return calloc(n, s); }
+ static void* SDLCALL real_realloc(void *p, size_t s) { return realloc(p,s); }
+ static void  SDLCALL real_free(void *p) { free(p); }
++#elif defined(SDL_MEMORY_AROS)
++static void* SDLCALL real_malloc(size_t s) { return AROS_MemAlloc(s); }
++static void* SDLCALL real_calloc(size_t n, size_t s) { return AROS_MemCalloc(n, s); }
++static void* SDLCALL real_realloc(void *p, size_t s) { return AROS_MemRealloc(p, s); }
++static void  SDLCALL real_free(void *p) { AROS_MemFree(p); }
+ #else
+ #define real_malloc dlmalloc
+ #define real_calloc dlcalloc
+diff -ruN SDL2-2.32.10/src/stdlib/aros/SDL_arosmem.c SDL2-2.32.10.aros/src/stdlib/aros/SDL_arosmem.c
+--- SDL2-2.32.10/src/stdlib/aros/SDL_arosmem.c	1970-01-01 00:00:00.000000000 +0000
++++ SDL2-2.32.10.aros/src/stdlib/aros/SDL_arosmem.c	2026-11-11 06:59:47.052254676 +0000
+@@ -0,0 +1,173 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++#include "../../SDL_internal.h"
++
++#ifdef SDL_MEMORY_AROS
++
++#include "SDL_arosmem.h"
++#include "SDL_atomic.h"
++
++#include <exec/memory.h>
++#include <proto/exec.h>
++
++/* AllocPooled() does not record block sizes, so every allocation carries its
++ * own header. Keep that header a full alignment unit wide so the pointer we
++ * hand out stays as aligned as the pool's own blocks. */
++#define AROS_MEM_ALIGN   16
++
++/* 16 matches MEMCHUNK_TOTAL (AROS_WORSTALIGN is 16 on x86_64/i386/arm/ppc/
++ * riscv, and sizeof(struct MemChunk) elsewhere), so the pointer we return
++ * keeps the pool's own alignment rather than shaving it down. */
++SDL_COMPILE_TIME_ASSERT(aros_mem_align, AROS_MEM_ALIGN >= sizeof(size_t));
++
++/* Puddle size, and the size above which a block gets a puddle to itself.
++ * SDL's traffic is mostly small objects with the odd large surface. */
++#define AROS_MEM_PUDDLE  (128 * 1024)
++#define AROS_MEM_THRESH  (32 * 1024)
++
++static APTR aros_mem_pool;
++static SDL_SpinLock aros_mem_lock;
++
++static APTR AROS_MemGetPool(void)
++{
++    if (!aros_mem_pool) {
++        SDL_AtomicLock(&aros_mem_lock);
++        if (!aros_mem_pool) {
++            /* MEMF_SEM_PROTECTED makes exec serialise AllocPooled() and
++             * FreePooled() on this pool (rom/exec/createpool.c). SDL needs
++             * that: the audio thread allocates concurrently with the app. */
++            APTR pool = CreatePool(MEMF_ANY | MEMF_SEM_PROTECTED,
++                                   AROS_MEM_PUDDLE, AROS_MEM_THRESH);
++            SDL_MemoryBarrierRelease();
++            aros_mem_pool = pool;
++        }
++        SDL_AtomicUnlock(&aros_mem_lock);
++    }
++    SDL_MemoryBarrierAcquire();
++
++    return aros_mem_pool;
++}
++
++void *AROS_MemAlloc(size_t size)
++{
++    APTR pool = AROS_MemGetPool();
++    size_t total;
++    UBYTE *mem;
++
++    if (!pool) {
++        return NULL;
++    }
++
++    /* malloc(0) must not read as failure to the caller. */
++    if (size == 0) {
++        size = 1;
++    }
++
++    total = size + AROS_MEM_ALIGN;
++    if (total < size) { /* size_t overflow */
++        return NULL;
++    }
++
++    mem = (UBYTE *)AllocPooled(pool, total);
++    if (!mem) {
++        return NULL;
++    }
++
++    *(size_t *)mem = total;
++
++    return mem + AROS_MEM_ALIGN;
++}
++
++void AROS_MemFree(void *ptr)
++{
++    if (ptr) {
++        UBYTE *mem = (UBYTE *)ptr - AROS_MEM_ALIGN;
++
++        /* The pool must exist: this block came out of it. */
++        FreePooled(aros_mem_pool, mem, *(size_t *)mem);
++    }
++}
++
++void *AROS_MemCalloc(size_t nmemb, size_t size)
++{
++    size_t total = nmemb * size;
++    void *mem;
++
++    if (nmemb != 0 && (total / nmemb) != size) { /* multiplication overflowed */
++        return NULL;
++    }
++
++    mem = AROS_MemAlloc(total);
++    if (mem) {
++        SDL_memset(mem, 0, total);
++    }
++
++    return mem;
++}
++
++void *AROS_MemRealloc(void *ptr, size_t size)
++{
++    UBYTE *mem;
++    size_t oldsize;
++    void *newptr;
++
++    if (!ptr) {
++        return AROS_MemAlloc(size);
++    }
++
++    if (size == 0) {
++        AROS_MemFree(ptr);
++        return NULL;
++    }
++
++    mem = (UBYTE *)ptr - AROS_MEM_ALIGN;
++    oldsize = *(size_t *)mem - AROS_MEM_ALIGN;
++
++    /* Shrinking keeps the block, and the header keeps the size the pool was
++     * given — which is what FreePooled() has to be handed back. */
++    if (size <= oldsize) {
++        return ptr;
++    }
++
++    newptr = AROS_MemAlloc(size);
++    if (!newptr) {
++        return NULL;
++    }
++
++    SDL_memcpy(newptr, ptr, oldsize);
++    AROS_MemFree(ptr);
++
++    return newptr;
++}
++
++void AROS_MemQuit(void)
++{
++    SDL_AtomicLock(&aros_mem_lock);
++    if (aros_mem_pool) {
++        DeletePool(aros_mem_pool);
++        aros_mem_pool = NULL;
++    }
++    SDL_AtomicUnlock(&aros_mem_lock);
++}
++
++#endif /* SDL_MEMORY_AROS */
++
++/* vi: set ts=4 sw=4 expandtab: */
+diff -ruN SDL2-2.32.10/src/stdlib/aros/SDL_arosmem.h SDL2-2.32.10.aros/src/stdlib/aros/SDL_arosmem.h
+--- SDL2-2.32.10/src/stdlib/aros/SDL_arosmem.h	1970-01-01 00:00:00.000000000 +0000
++++ SDL2-2.32.10.aros/src/stdlib/aros/SDL_arosmem.h	2026-11-11 06:59:58.035518407 +0000
+@@ -0,0 +1,47 @@
++/*
++  Simple DirectMedia Layer
++  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
++
++  This software is provided 'as-is', without any express or implied
++  warranty.  In no event will the authors be held liable for any damages
++  arising from the use of this software.
++
++  Permission is granted to anyone to use this software for any purpose,
++  including commercial applications, and to alter it and redistribute it
++  freely, subject to the following restrictions:
++
++  1. The origin of this software must not be misrepresented; you must not
++     claim that you wrote the original software. If you use this software
++     in a product, an acknowledgment in the product documentation would be
++     appreciated but is not required.
++  2. Altered source versions must be plainly marked as such, and must not be
++     misrepresented as being the original software.
++  3. This notice may not be removed or altered from any source distribution.
++*/
++#include "../../SDL_internal.h"
++
++#ifndef SDL_arosmem_h_
++#define SDL_arosmem_h_
++
++#ifdef SDL_MEMORY_AROS
++
++/* Backing store for SDL_malloc() and friends on AROS: one exec memory pool
++ * owned by SDL2.library (or, in the static build, by the program).
++ *
++ * stdc.library's pools are per opener, but SDL keeps library-global objects
++ * allocated by whichever client got there first. A block's memory must not
++ * vanish when that client closes the library.
++ */
++
++extern void *AROS_MemAlloc(size_t size);
++extern void *AROS_MemCalloc(size_t nmemb, size_t size);
++extern void *AROS_MemRealloc(void *ptr, size_t size);
++extern void  AROS_MemFree(void *ptr);
++
++/* Tear the pool down at library expunge or static-program exit, when
++ * nothing can allocate again: DeletePool() releases every block in one go. */
++extern void  AROS_MemQuit(void);
++
++#endif /* SDL_MEMORY_AROS */
++
++#endif /* SDL_arosmem_h_ */
+diff -ruN SDL2-2.32.10/src/SDL_assert.c SDL2-2.32.10.aros/src/SDL_assert.c
+--- SDL2-2.32.10/src/SDL_assert.c	2025-03-20 23:36:25.000000000 +0000
++++ SDL2-2.32.10.aros/src/SDL_assert.c	2026-11-11 07:00:45.600716590 +0000
+@@ -289,7 +289,10 @@
+                 break;
+             }
+         }
+-#elif defined(HAVE_STDIO_H) && !defined(__3DS__)
++/* AROS falls through to SDL_ShowSimpleMessageBox() below: the port has a
++ * working message box, and this stdin/stderr prompt is the only thing in
++ * the library that needs stdcio.library. */
++#elif defined(HAVE_STDIO_H) && !defined(__3DS__) && !defined(__AROS__)
+         /* this is a little hacky. */
+         for (;;) {
+             char buf[32];
