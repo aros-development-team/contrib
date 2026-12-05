@@ -1,0 +1,29 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  GLM (https://github.com/g-truc/glm), OpenGL Mathematics: a header only
+#  C++ library with the vector and matrix types of GLSL. The headers of the
+#  upstream release are copied into the AROS SDK unmodified.
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+GLMVERSION      := 1.0.1
+# A github tag archive is only named after its tag ("1.0.1.tar.gz"), so the
+# download is kept in a directory of its own.
+GLMREPOSITORIES := github://g-truc/glm/archive/refs/tags
+GLMARCHSRCDIR   := $(PORTSDIR)/glm/glm-$(GLMVERSION)
+
+#MM- contrib-development : contrib-development-libs-glm
+#MM- contrib-development-libs-glm : workbench-libs-glm-includes
+#MM workbench-libs-glm-includes : workbench-libs-glm-fetch
+
+%fetch mmake=workbench-libs-glm-fetch archive=$(GLMVERSION) \
+    destination=$(PORTSDIR)/glm location=$(PORTSSOURCEDIR)/glm \
+    archive_origins=$(GLMREPOSITORIES) suffixes="tar.gz"
+
+%copy_dir_recursive mmake=workbench-libs-glm-includes \
+    src=$(GLMARCHSRCDIR)/glm dst=$(AROS_INCLUDES)/glm excludefiles=CMakeLists.txt
+
+%common
