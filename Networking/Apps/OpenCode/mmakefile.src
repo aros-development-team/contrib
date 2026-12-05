@@ -1,0 +1,96 @@
+# Copyright © 2026, The AROS Development Team. All rights reserved.
+# $Id$
+#
+# OpenCode for AROS: a Zune client for OpenCode (https://opencode.ai), the open source AI
+# coding agent, plus ocworker (makes this machine a "machine" of the OpenCode server) and
+# OCUpdate. Source: https://github.com/Ashahell/Opencode4Aros (MIT licence).
+#
+# The sources come from the project's release (OpenCode-<version>-src.tar.gz); they are built
+# against contrib's curl, openssl and jansson. The app does not look for updates by itself in
+# this build (OC_UPDATE_CHECK=0): AROS updates it. "check=1" in ENVARC:OpenCode/update turns
+# the checks on; they fetch the project's own aros-x86_64 builds.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+OPENCODE_VERSION := 0.8.2
+OPENCODE_REPO    := https://github.com/Ashahell/Opencode4Aros/releases/download/v$(OPENCODE_VERSION)
+OPENCODE_ARCHIVE := OpenCode-$(OPENCODE_VERSION)-src
+OPENCODE_SRC     := $(PORTSDIR)/opencode/OpenCode-$(OPENCODE_VERSION)
+OPENCODE_OBJ     := $(GENDIR)/$(CURDIR)
+TARGETDIR        := $(AROS_CONTRIB)/Networking/Apps/OpenCode
+
+# The code is 64-bit only.
+#MM- contrib-networking-apps : contrib-networking-apps-opencode-$(AROS_TARGET_CPU)
+#MM- contrib-networking-apps-opencode-x86_64 : contrib-networking-apps-opencode
+
+#MM- contrib-networking-apps-opencode : \
+#MM     contrib-networking-apps-opencode-app \
+#MM     contrib-networking-apps-opencode-ocworker \
+#MM     contrib-networking-apps-opencode-ocupdate \
+#MM     contrib-networking-apps-opencode-catalogs \
+#MM     contrib-networking-apps-opencode-docs
+
+#MM contrib-networking-apps-opencode-app : contrib-networking-apps-opencode-deps
+#MM contrib-networking-apps-opencode-ocworker : contrib-networking-apps-opencode-deps
+#MM contrib-networking-apps-opencode-ocupdate : contrib-networking-apps-opencode-deps
+#MM contrib-networking-apps-opencode-catalogs : contrib-networking-apps-opencode-fetch
+#MM contrib-networking-apps-opencode-docs : contrib-networking-apps-opencode-fetch
+
+#MM- contrib-networking-apps-opencode-deps : \
+#MM     includes \
+#MM     linklibs \
+#MM     workbench-libs-application-includes \
+#MM     contrib-curl \
+#MM     development-jansson \
+#MM     contrib-networking-apps-opencode-fetch
+
+%fetch mmake=contrib-networking-apps-opencode-fetch archive=$(OPENCODE_ARCHIVE) \
+    destination=$(PORTSDIR)/opencode location=$(PORTSSOURCEDIR) \
+    archive_origins=$(OPENCODE_REPO) suffixes="tar.gz"
+
+# libocore: the OpenCode API (generated from upstream's OpenAPI document), the event store,
+# SSE, WebSocket, Noise, the machine worker's file and process calls, and the updater.
+OCORE_FILES := oc_rt oc_noise oc_mfs oc_mproc oc_aros_tls oc_update oc_store oc_sse oc_net \
+    oc_ws oc_sys oc_local ocore
+OCORE := $(addprefix $(OPENCODE_SRC)/ocore/src/,$(OCORE_FILES)) \
+    $(OPENCODE_SRC)/ocore/gen/oc_types $(OPENCODE_SRC)/ocore/gen/oc_api
+
+APP_FILES := $(addprefix $(OPENCODE_SRC)/app/aros/,opencode transcript diffview cs) \
+    $(addprefix $(OPENCODE_SRC)/app/,oc_app oc_view oc_form oc_diff oc_rexx)
+
+USER_CFLAGS   := $(CFLAGS_GNU99) $(NOWARN_POINTER_SIGN)
+USER_CPPFLAGS := -D_XOPEN_SOURCE=600 -D__BSD_VISIBLE=1 -DOC_UPDATE_CHECK=0 \
+    -DOC_UPDATE_TARGET='"aros-x86_64"'
+USER_INCLUDES := -I$(OPENCODE_SRC)/ocore/include -I$(OPENCODE_SRC)/ocore/gen \
+    -I$(OPENCODE_SRC)/app -I$(OPENCODE_SRC)/app/aros
+
+# libcurl uses C11 atomics; targets without native atomics resolve them through libatomic.
+ifeq ($(TARGET_LIBATOMIC),yes)
+OPENCODE_ATOMIC_LIBS := atomic
+endif
+OPENCODE_LIBS := curl ssl crypto z zstd brotlidec brotlicommon jansson $(OPENCODE_ATOMIC_LIBS)
+
+%build_prog mmake=contrib-networking-apps-opencode-app progname=OpenCode \
+    files="$(APP_FILES) $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/app \
+    uselibs="$(OPENCODE_LIBS) iffparse locale"
+
+%build_prog mmake=contrib-networking-apps-opencode-ocworker progname=ocworker \
+    files="$(OPENCODE_SRC)/worker/ocworker $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/ocworker \
+    uselibs="$(OPENCODE_LIBS)"
+
+%build_prog mmake=contrib-networking-apps-opencode-ocupdate progname=OCUpdate \
+    files="$(OPENCODE_SRC)/app/ocupdate $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/ocupdate \
+    uselibs="$(OPENCODE_LIBS)"
+
+# app/aros/strings.h is in the source; only the catalogs are made here.
+%build_catalogs mmake=contrib-networking-apps-opencode-catalogs name=OpenCode subdir=. \
+    catalogs="deutsch nederlands" source= description=$(OPENCODE_SRC)/app/aros/catalogs/OpenCode \
+    srcdir=$(OPENCODE_SRC)/app/aros/catalogs dir=$(TARGETDIR)/Catalogs
+
+#MM
+contrib-networking-apps-opencode-docs :
+	@$(MKDIR) $(TARGETDIR)
+	@$(CP) $(OPENCODE_SRC)/LICENSE $(TARGETDIR)/LICENSE
+	@$(CP) $(OPENCODE_SRC)/dist/contrib/OpenCode.readme $(TARGETDIR)/OpenCode.readme
+
+%common
