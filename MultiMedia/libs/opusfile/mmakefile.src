@@ -1,0 +1,28 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  opusfile (https://opus-codec.org), the library that reads Ogg Opus files,
+#  built as a static link library for the AROS SDK.
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+#MM- contrib-multimedia : development-opusfile
+#MM- development-opusfile : development-opus development-libogg
+
+OPUSFILE_VERSION := 0.12
+
+REPOSITORIES := http://downloads.xiph.org/releases/opus \
+ https://ftp.osuosl.org/pub/xiph/releases/opus
+
+# configure looks for Ogg and Opus with pkg-config, which knows nothing of
+# the AROS SDK: DEPS_CFLAGS/DEPS_LIBS answer for it. --disable-http: reading
+# from URLs needs OpenSSL and is not wanted in the SDK library.
+OPUSFILE_OPTIONS := --disable-shared --with-pic=no --disable-http \
+    --disable-examples --disable-doc \
+    DEPS_CFLAGS=-I$(AROS_INCLUDES)/opus DEPS_LIBS=-lopus
+
+%fetch_and_build_gnu_development package=opusfile version=$(OPUSFILE_VERSION) patch=no \
+    package_repo="$(REPOSITORIES)" suffixes="tar.gz" nlsflag=no xflag=no \
+    extraoptions="$(OPUSFILE_OPTIONS)"
