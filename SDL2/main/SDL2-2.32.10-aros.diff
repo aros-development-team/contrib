@@ -632,19 +632,14 @@ diff -ruN SDL2-2.32.10/include/SDL_rwops.h SDL2-2.32.10.aros/include/SDL_rwops.h
  
 diff -ruN SDL2-2.32.10/include/SDL_syswm.h SDL2-2.32.10.aros/include/SDL_syswm.h
 --- SDL2-2.32.10/include/SDL_syswm.h	2025-01-01 15:47:53.000000000 +0000
-+++ SDL2-2.32.10.aros/include/SDL_syswm.h	2025-07-28 13:26:12.821909338 +0000
-@@ -143,12 +143,14 @@
-     SDL_SYSWM_WAYLAND,
-     SDL_SYSWM_MIR,  /* no longer available, left for API/ABI compatibility. Remove in 2.1! */
-     SDL_SYSWM_WINRT,
-+    SDL_SYSWM_MORPHOS,
-     SDL_SYSWM_ANDROID,
-     SDL_SYSWM_VIVANTE,
++++ SDL2-2.32.10.aros/include/SDL_syswm.h	2026-12-06 03:19:29.522018113 +0000
+@@ -148,7 +148,9 @@
      SDL_SYSWM_OS2,
      SDL_SYSWM_HAIKU,
      SDL_SYSWM_KMSDRM,
 -    SDL_SYSWM_RISCOS
 +    SDL_SYSWM_RISCOS,
++    SDL_SYSWM_MORPHOS,
 +    SDL_SYSWM_AROS
  } SDL_SYSWM_TYPE;
  
