@@ -1,0 +1,30 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+# $Id$
+
+#
+#  GNU Nettle (https://www.lysator.liu.se/~nisse/nettle/), built as static
+#  link libraries for the AROS SDK: libnettle.a (ciphers, hashes) and
+#  libhogweed.a (public key algorithms, on top of GMP).
+#
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+#MM- contrib-development : contrib-development-libs-nettle
+#MM- contrib-development-libs-nettle : development-nettle
+#MM- development-nettle : contrib-gnu-gmp
+
+NETTLEVERSION := 3.10.1
+REPOSITORIES  := https://ftp.gnu.org/gnu/nettle \
+ https://ftpmirror.gnu.org/nettle
+
+# The getopt copy that nettle's tools carry has K&R declarations, which are
+# no longer C as of C23.
+USER_CFLAGS := -std=gnu17
+
+# --disable-assembler: the hand-written assembly is selected by host triplet
+# and has not been tried here. --disable-pic: AROS programs must not contain
+# position independent code (the loader has no GOT support).
+%fetch_and_build_gnu_development package=nettle version=$(NETTLEVERSION) patch=no \
+    package_repo="$(REPOSITORIES)" suffixes="tar.gz" \
+    extraoptions="libdir=$(AROS_LIB) --disable-shared --disable-pic --disable-assembler --disable-documentation --disable-openssl" \
+    nlsflag=no xflag=no
