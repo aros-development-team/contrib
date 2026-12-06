@@ -4606,7 +4606,7 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosclipboard.h SDL3-3.4.12.aros/src/vi
 diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosevents.c SDL3-3.4.12.aros/src/video/aros/SDL_arosevents.c
 --- SDL3-3.4.12/src/video/aros/SDL_arosevents.c	1970-01-01 00:00:00.000000000 +0000
 +++ SDL3-3.4.12.aros/src/video/aros/SDL_arosevents.c	2026-07-28 12:08:21.795632800 +0000
-@@ -0,0 +1,932 @@
+@@ -0,0 +1,936 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -5283,6 +5283,10 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosevents.c SDL3-3.4.12.aros/src/video
 +{
 +    //D(bug("[SDL3:arosevt] %s: \n", __func__));
 +    SDL_WindowData *data = (SDL_WindowData *)m->IDCMPWindow->UserData;
++
++    /* (not a window this driver has set up: nothing to tell SDL about) */
++    if (data == NULL)
++        return;
 +
 +    switch (m->Class) {
 +    case IDCMP_MENUPICK:
@@ -8441,7 +8445,7 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_arosvideo.h SDL3-3.4.12.aros/src/video/
 diff -ruN SDL3-3.4.12/src/video/aros/SDL_aroswindow.c SDL3-3.4.12.aros/src/video/aros/SDL_aroswindow.c
 --- SDL3-3.4.12/src/video/aros/SDL_aroswindow.c	1970-01-01 00:00:00.000000000 +0000
 +++ SDL3-3.4.12.aros/src/video/aros/SDL_aroswindow.c	2026-07-28 12:08:21.827328507 +0000
-@@ -0,0 +1,1035 @@
+@@ -0,0 +1,1051 @@
 +/*
 +  Simple DirectMedia Layer
 +  Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
@@ -9304,8 +9308,24 @@ diff -ruN SDL3-3.4.12/src/video/aros/SDL_aroswindow.c SDL3-3.4.12.aros/src/video
 +		struct Window *win = data->win;
 +
 +#if defined(__AROS__)
-+		win->UserPort = NULL;
-+		ModifyIDCMP(win, 0);
++		/* The message port is shared by all the windows: what is still
++		   queued for this one has to go before it is closed, or the
++		   event loop would handle messages of a window that is gone. */
++		if (win->UserPort) {
++			struct IntuiMessage *msg, *tmp;
++
++			Forbid();
++			ForeachNodeSafe(&win->UserPort->mp_MsgList, msg, tmp)
++			{
++				if (msg->IDCMPWindow == win) {
++					REMOVE(&msg->ExecMessage.mn_Node);
++					ReplyMsg(&msg->ExecMessage);
++				}
++			}
++			win->UserPort = NULL;
++			ModifyIDCMP(win, 0);
++			Permit();
++		}
 +#endif
 +
 +        if (data->menuactive == TRUE) {
