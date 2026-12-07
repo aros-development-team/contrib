@@ -18,7 +18,7 @@
 #     glutin, wgpu, wgpu-core,    (GLA), wgpu's GL backend on it, naga for
 #     wgpu-hal, naga, ...         the shaders (wgpu 27 for Veloren, wgpu 30
 #                                 with naga-types for SolidCraft's egui 0.36);
-#     cpal                        audio through AHI;
+#     cpal 0.16 and 0.17          audio through AHI;
 #     polling, socket2 0.5,       system crates: no epoll, posixc's sockets,
 #     quinn-udp, filetime, open,  utimes(), OpenURL, sqlite on dos.library,
 #     libsqlite3-sys, num_cpus,   sysconf() CPU count, heap stacks, the
@@ -48,7 +48,8 @@ include $(SRCDIR)/config/aros-contrib.cfg
 #MM     contrib-rust-crates-iced contrib-rust-crates-iced-tiny-skia contrib-rust-crates-iced-aros \
 #MM     contrib-rust-crates-fontique \
 #MM     contrib-rust-crates-atomicwrites contrib-rust-crates-copypasta \
-#MM     contrib-rust-crates-cpal contrib-rust-crates-ctrlc contrib-rust-crates-filetime \
+#MM     contrib-rust-crates-cpal contrib-rust-crates-cpal017 \
+#MM     contrib-rust-crates-ctrlc contrib-rust-crates-filetime \
 #MM     contrib-rust-crates-glutin contrib-rust-crates-kiddo \
 #MM     contrib-rust-crates-libc0185 contrib-rust-crates-libloading08 \
 #MM     contrib-rust-crates-libsqlite3-sys contrib-rust-crates-naga \
@@ -93,6 +94,8 @@ contrib-rust-crates :
     patch=$(CONTRIB_RUST_CRATE_COPYPASTA)-aros.diff
 %rust_crate mmake=contrib-rust-crates-cpal crate=cpal version=$(CONTRIB_RUST_CPAL_VERSION) \
     patch=$(CONTRIB_RUST_CRATE_CPAL)-aros.diff
+%rust_crate mmake=contrib-rust-crates-cpal017 crate=cpal version=$(CONTRIB_RUST_CPAL017_VERSION) \
+    patch=$(CONTRIB_RUST_CRATE_CPAL017)-aros.diff
 %rust_crate mmake=contrib-rust-crates-ctrlc crate=ctrlc version=$(CONTRIB_RUST_CTRLC_VERSION) \
     patch=$(CONTRIB_RUST_CRATE_CTRLC)-aros.diff
 %rust_crate mmake=contrib-rust-crates-filetime crate=filetime version=$(CONTRIB_RUST_FILETIME_VERSION) \
@@ -181,6 +184,7 @@ $(RUST_CRATESDIR)/iced_aros :
 #MM- contrib-rust-crates-atomicwrites : contrib-rust-crates-refresh
 #MM- contrib-rust-crates-copypasta : contrib-rust-crates-refresh
 #MM- contrib-rust-crates-cpal : contrib-rust-crates-refresh
+#MM- contrib-rust-crates-cpal017 : contrib-rust-crates-refresh
 #MM- contrib-rust-crates-filetime : contrib-rust-crates-refresh
 #MM- contrib-rust-crates-glutin : contrib-rust-crates-refresh
 #MM- contrib-rust-crates-kiddo : contrib-rust-crates-refresh
@@ -233,7 +237,8 @@ contrib-rust-crates-abicheck :
 #MM     contrib-rust-crates-iced contrib-rust-crates-iced-tiny-skia contrib-rust-crates-iced-aros \
 #MM     contrib-rust-crates-fontique \
 #MM     contrib-rust-crates-atomicwrites contrib-rust-crates-copypasta \
-#MM     contrib-rust-crates-cpal contrib-rust-crates-ctrlc contrib-rust-crates-filetime \
+#MM     contrib-rust-crates-cpal contrib-rust-crates-cpal017 \
+#MM     contrib-rust-crates-ctrlc contrib-rust-crates-filetime \
 #MM     contrib-rust-crates-glutin contrib-rust-crates-kiddo \
 #MM     contrib-rust-crates-libc0185 contrib-rust-crates-libloading08 \
 #MM     contrib-rust-crates-libsqlite3-sys contrib-rust-crates-naga \
@@ -262,6 +267,7 @@ contrib-rust-crates-abicheck :
         atomicwrites=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_ATOMICWRITES) \
         copypasta=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_COPYPASTA) \
         cpal=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_CPAL) \
+        cpal017:cpal=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_CPAL017) \
         ctrlc=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_CTRLC) \
         filetime=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_FILETIME) \
         glutin=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_GLUTIN) \
