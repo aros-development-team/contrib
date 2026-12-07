@@ -18,8 +18,10 @@ REPOSITORIES  := https://ftp.gnu.org/gnu/nettle \
  https://ftpmirror.gnu.org/nettle
 
 # The getopt copy that nettle's tools carry has K&R declarations, which are
-# no longer C as of C23.
-USER_CFLAGS := -std=gnu17
+# no longer C as of C23. Use the newest earlier standard the target compiler
+# was probed to accept.
+NETTLECSTD  := $(firstword $(CFLAGS_GNU17) $(CFLAGS_GNU11))
+USER_CFLAGS := $(NETTLECSTD)
 
 # --disable-assembler: the hand-written assembly is selected by host triplet
 # and has not been tried here. --disable-pic: AROS programs must not contain
