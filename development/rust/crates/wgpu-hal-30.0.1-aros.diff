@@ -1,20 +1,26 @@
-diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git wgpu-hal-30.0.1.orig/build.rs wgpu-hal-30.0.1/build.rs
---- wgpu-hal-30.0.1.orig/build.rs	2006-07-24 02:21:28.000000000 +0100
-+++ wgpu-hal-30.0.1/build.rs	2026-10-19 14:29:36.444222987 +0100
-@@ -22,7 +22,8 @@
-             )
-         ) },
-         metal: { all(target_vendor = "apple", feature = "metal") },
--        vulkan: { all(not(target_arch = "wasm32"), feature = "vulkan") },
-+        // No Vulkan on AROS (wgpu's default features ask for it).
-+        vulkan: { all(not(target_arch = "wasm32"), not(target_os = "aros"), feature = "vulkan") },
-         drm: { all(
-             feature = "drm",
-             any(target_os = "linux", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd")
 diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git wgpu-hal-30.0.1.orig/Cargo.toml wgpu-hal-30.0.1/Cargo.toml
 --- wgpu-hal-30.0.1.orig/Cargo.toml	2006-07-24 02:21:28.000000000 +0100
-+++ wgpu-hal-30.0.1/Cargo.toml	2026-10-19 14:59:00.962749017 +0100
-@@ -335,7 +335,7 @@
++++ wgpu-hal-30.0.1/Cargo.toml	2026-12-06 05:55:50.341615142 +0000
+@@ -325,17 +325,25 @@
+ ]
+ default-features = false
+ 
+-[target.'cfg(not(target_arch = "wasm32"))'.dependencies.ash]
++[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "aros")))'.dependencies.ash]
+ version = "0.38"
+ optional = true
+ 
++# AROS has no dynamic loader, so the Vulkan entry points are linked from
++# libvulkan.a rather than dlopen()ed ("loaded", ash's default).
++[target.'cfg(target_os = "aros")'.dependencies.ash]
++version = "0.38"
++optional = true
++default-features = false
++features = ["linked", "debug", "std"]
++
+ [target.'cfg(not(target_arch = "wasm32"))'.dependencies.gpu-allocator]
+ version = "0.28"
+ features = ["hashbrown"]
  optional = true
  default-features = false
  
@@ -23,7 +29,7 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
  version = "6"
  features = ["dynamic"]
  optional = true
-@@ -358,6 +358,9 @@
+@@ -358,6 +366,9 @@
  features = ["alloc"]
  optional = true
  
@@ -33,7 +39,7 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
  [target.'cfg(target_os = "android")'.dependencies.android_system_properties]
  version = "0.1.1"
  optional = true
-@@ -488,7 +491,9 @@
+@@ -488,7 +499,9 @@
  optional = true
  default-features = false
  
@@ -833,3 +839,186 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
      render_doc: crate::auxil::renderdoc::RenderDoc,
      counters: Arc<wgt::HalCounters>,
  }
+diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git wgpu-hal-30.0.1.orig/src/vulkan/adapter.rs wgpu-hal-30.0.1/src/vulkan/adapter.rs
+--- wgpu-hal-30.0.1.orig/src/vulkan/adapter.rs	2006-07-24 02:21:28.000000000 +0100
++++ wgpu-hal-30.0.1/src/vulkan/adapter.rs	2026-12-06 11:46:38.033840918 +0000
+@@ -2976,7 +2976,7 @@
+             desc_allocator: Mutex::new(desc_allocator),
+             valid_ash_memory_types,
+             naga_options,
+-            #[cfg(feature = "renderdoc")]
++            #[cfg(all(feature = "renderdoc", not(target_os = "aros")))]
+             render_doc: Default::default(),
+             counters: Default::default(),
+         };
+diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git wgpu-hal-30.0.1.orig/src/vulkan/device.rs wgpu-hal-30.0.1/src/vulkan/device.rs
+--- wgpu-hal-30.0.1.orig/src/vulkan/device.rs	2006-07-24 02:21:28.000000000 +0100
++++ wgpu-hal-30.0.1/src/vulkan/device.rs	2026-12-06 11:46:38.035895318 +0000
+@@ -2592,7 +2592,7 @@
+     }
+ 
+     unsafe fn start_graphics_debugger_capture(&self) -> bool {
+-        #[cfg(feature = "renderdoc")]
++        #[cfg(all(feature = "renderdoc", not(target_os = "aros")))]
+         {
+             // Renderdoc requires us to give us the pointer that vkInstance _points to_.
+             let raw_vk_instance =
+@@ -2603,11 +2603,11 @@
+                     .start_frame_capture(raw_vk_instance_dispatch_table, ptr::null_mut())
+             }
+         }
+-        #[cfg(not(feature = "renderdoc"))]
++        #[cfg(any(not(feature = "renderdoc"), target_os = "aros"))]
+         false
+     }
+     unsafe fn stop_graphics_debugger_capture(&self) {
+-        #[cfg(feature = "renderdoc")]
++        #[cfg(all(feature = "renderdoc", not(target_os = "aros")))]
+         {
+             // Renderdoc requires us to give us the pointer that vkInstance _points to_.
+             let raw_vk_instance =
+diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git wgpu-hal-30.0.1.orig/src/vulkan/instance.rs wgpu-hal-30.0.1/src/vulkan/instance.rs
+--- wgpu-hal-30.0.1.orig/src/vulkan/instance.rs	2006-07-24 02:21:28.000000000 +0100
++++ wgpu-hal-30.0.1/src/vulkan/instance.rs	2026-12-06 11:46:38.036588118 +0000
+@@ -11,6 +11,35 @@
+ use ash::{ext, khr, vk};
+ use parking_lot::RwLock;
+ 
++/// `VK_AROS_surface`: a surface is the inner area of an Intuition window.
++/// ash carries no loader for it, so the few items it needs are declared here
++/// (vulkan/vulkan_aros.h).
++#[cfg(target_os = "aros")]
++const AROS_SURFACE_NAME: &CStr = unsafe { CStr::from_bytes_with_nul_unchecked(b"VK_AROS_surface\0") };
++
++/// 1000000000 + (VK_AROS_SURFACE_EXTENSION_NUMBER - 1) * 1000, with the
++/// extension's provisional number 901.
++#[cfg(target_os = "aros")]
++const AROS_SURFACE_CREATE_INFO: vk::StructureType = vk::StructureType::from_raw(1_000_900_000);
++
++#[cfg(target_os = "aros")]
++#[repr(C)]
++struct ArosSurfaceCreateInfoAROS {
++    s_type: vk::StructureType,
++    p_next: *const c_void,
++    flags: vk::Flags,
++    /// The Intuition `struct Window *`.
++    window: *mut c_void,
++}
++
++#[cfg(target_os = "aros")]
++type PfnCreateArosSurface = unsafe extern "system" fn(
++    vk::Instance,
++    *const ArosSurfaceCreateInfoAROS,
++    *const vk::AllocationCallbacks<'_>,
++    *mut vk::SurfaceKHR,
++) -> vk::Result;
++
+ unsafe extern "system" fn debug_utils_messenger_callback(
+     message_severity: vk::DebugUtilsMessageSeverityFlagsEXT,
+     message_type: vk::DebugUtilsMessageTypeFlagsEXT,
+@@ -254,6 +283,11 @@
+             // VK_KHR_android_surface
+             extensions.push(khr::android_surface::NAME);
+         }
++        #[cfg(target_os = "aros")]
++        {
++            // VK_AROS_surface: a surface is an Intuition window's inner area
++            extensions.push(AROS_SURFACE_NAME);
++        }
+         if cfg!(target_os = "windows") {
+             // VK_KHR_win32_surface
+             extensions.push(khr::win32_surface::NAME);
+@@ -435,6 +469,52 @@
+         Ok(self.create_surface_from_vk_surface_khr(surface, None))
+     }
+ 
++    #[cfg(target_os = "aros")]
++    fn create_surface_from_aros(
++        &self,
++        window: *mut c_void,
++    ) -> Result<super::Surface, crate::InstanceError> {
++        if !self.shared.extensions.contains(&AROS_SURFACE_NAME) {
++            return Err(crate::InstanceError::new(String::from(
++                "Vulkan driver does not support VK_AROS_surface",
++            )));
++        }
++
++        let name = unsafe { CStr::from_bytes_with_nul_unchecked(b"vkCreateAROSSurfaceAROS\0") };
++        let create = unsafe {
++            self.shared
++                .entry
++                .get_instance_proc_addr(self.shared.raw.handle(), name.as_ptr())
++        }
++        .ok_or_else(|| {
++            crate::InstanceError::new(String::from("vkCreateAROSSurfaceAROS is missing"))
++        })?;
++        let create: PfnCreateArosSurface = unsafe { core::mem::transmute(create) };
++
++        let info = ArosSurfaceCreateInfoAROS {
++            s_type: AROS_SURFACE_CREATE_INFO,
++            p_next: core::ptr::null(),
++            flags: 0,
++            window,
++        };
++        let mut surface = vk::SurfaceKHR::null();
++        let result = unsafe {
++            create(
++                self.shared.raw.handle(),
++                &info,
++                core::ptr::null(),
++                &mut surface,
++            )
++        };
++        if result != vk::Result::SUCCESS {
++            return Err(crate::InstanceError::new(alloc::format!(
++                "vkCreateAROSSurfaceAROS failed: {result:?}"
++            )));
++        }
++
++        Ok(self.create_surface_from_vk_surface_khr(surface, None))
++    }
++
+     fn create_surface_from_wayland(
+         &self,
+         display: *mut vk::wl_display,
+@@ -573,13 +653,18 @@
+     ) -> Result<Self, crate::InstanceError> {
+         profiling::scope!("Init Vulkan Backend");
+ 
++        #[cfg_attr(target_os = "aros", allow(unused_unsafe))]
+         let entry = unsafe {
+             profiling::scope!("Load vk library");
+             // ohos support is already fixed on ash main, but it's unclear when
+             // a new release can happen.
+             #[cfg(target_env = "ohos")]
+             let loaded = ash::Entry::load_from("libvulkan.so");
+-            #[cfg(not(target_env = "ohos"))]
++            // AROS links the entry points (no dynamic loader), so they are
++            // already present and nothing can fail here.
++            #[cfg(target_os = "aros")]
++            let loaded = Ok::<ash::Entry, ash::LoadingError>(ash::Entry::linked());
++            #[cfg(not(any(target_env = "ohos", target_os = "aros")))]
+             let loaded = ash::Entry::load();
+             loaded
+         }
+@@ -909,6 +994,8 @@
+             (Rwh::AndroidNdk(handle), _) => {
+                 self.create_surface_android(handle.a_native_window.as_ptr())
+             }
++            #[cfg(target_os = "aros")]
++            (Rwh::Aros(handle), _) => self.create_surface_from_aros(handle.window.as_ptr()),
+             (Rwh::Win32(handle), _) => {
+                 let hinstance = handle.hinstance.ok_or_else(|| {
+                     crate::InstanceError::new(String::from(
+diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git wgpu-hal-30.0.1.orig/src/vulkan/mod.rs wgpu-hal-30.0.1/src/vulkan/mod.rs
+--- wgpu-hal-30.0.1.orig/src/vulkan/mod.rs	2006-07-24 02:21:28.000000000 +0100
++++ wgpu-hal-30.0.1/src/vulkan/mod.rs	2026-12-06 11:46:38.033025118 +0000
+@@ -560,7 +560,7 @@
+     desc_allocator: Mutex<descriptor::DescriptorAllocator>,
+     valid_ash_memory_types: u32,
+     naga_options: naga::back::spv::Options<'static>,
+-    #[cfg(feature = "renderdoc")]
++    #[cfg(all(feature = "renderdoc", not(target_os = "aros")))]
+     render_doc: crate::auxil::renderdoc::RenderDoc,
+     counters: Arc<wgt::HalCounters>,
+     // Struct members are dropped from first to last, put the Device last to ensure that

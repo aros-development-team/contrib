@@ -1,0 +1,174 @@
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/interface/ipv6_addr_flags.rs netdev-0.48.0/src/interface/ipv6_addr_flags.rs
+--- netdev-0.48.0.orig/src/interface/ipv6_addr_flags.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/interface/ipv6_addr_flags.rs	2026-12-06 11:35:08.767960784 +0000
+@@ -64,3 +64,9 @@
+ pub(crate) fn get_ipv6_addr_flags(_ifname: &str, _addr: &std::net::Ipv6Addr) -> Ipv6AddrFlags {
+     Ipv6AddrFlags::default()
+ }
++
++// AROS has no SIOCGIFAFLAG_IN6, so no per-address IPv6 flags are reported.
++#[cfg(target_os = "aros")]
++pub(crate) fn get_ipv6_addr_flags(_ifname: &str, _addr: &std::net::Ipv6Addr) -> Ipv6AddrFlags {
++    Ipv6AddrFlags::default()
++}
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/interface/mod.rs netdev-0.48.0/src/interface/mod.rs
+--- netdev-0.48.0.orig/src/interface/mod.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/interface/mod.rs	2026-12-06 11:35:08.768085184 +0000
+@@ -114,6 +114,10 @@
+     {
+         crate::os::illumos::interface::interfaces()
+     }
++    #[cfg(target_os = "aros")]
++    {
++        crate::os::unix::interface::unix_interfaces()
++    }
+ }
+ 
+ #[cfg(all(test, feature = "gateway"))]
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/interface/mtu.rs netdev-0.48.0/src/interface/mtu.rs
+--- netdev-0.48.0.orig/src/interface/mtu.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/interface/mtu.rs	2026-12-06 11:43:05.460329683 +0000
+@@ -11,3 +11,15 @@
+ 
+ #[cfg(target_os = "illumos")]
+ pub(crate) use crate::os::illumos::mtu::*;
++
++// AROS: libc's getifaddrs() reports the MTU in ifa_data (from SIOCGIFMTU),
++// because bsdsocket's descriptor hook will not carry that ioctl itself.
++#[cfg(target_os = "aros")]
++pub(crate) fn get_mtu(ifa: &libc::ifaddrs, _name: &str) -> Option<u32> {
++    let data = unsafe { ifa.ifa_data.cast::<libc::if_data>().as_ref() }?;
++    if data.ifi_mtu > 0 {
++        Some(data.ifi_mtu as u32)
++    } else {
++        None
++    }
++}
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/interface/state.rs netdev-0.48.0/src/interface/state.rs
+--- netdev-0.48.0.orig/src/interface/state.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/interface/state.rs	2026-12-06 11:43:05.460451883 +0000
+@@ -120,6 +120,30 @@
+     {
+         crate::os::illumos::state::operstate(if_name)
+     }
++    #[cfg(target_os = "aros")]
++    {
++        // AROS has no dedicated operstate API; the flags libc's getifaddrs()
++        // collected are what there is.
++        let mut addrs = std::ptr::null_mut();
++        if unsafe { libc::getifaddrs(&mut addrs) } != 0 {
++            return OperState::Unknown;
++        }
++        let mut state = OperState::Unknown;
++        let mut cur: *const libc::ifaddrs = addrs;
++        while !cur.is_null() {
++            let ifa = unsafe { &*cur };
++            cur = ifa.ifa_next;
++            if ifa.ifa_name.is_null() {
++                continue;
++            }
++            if unsafe { std::ffi::CStr::from_ptr(ifa.ifa_name) }.to_bytes() == if_name.as_bytes() {
++                state = OperState::from_if_flags(ifa.ifa_flags as u32);
++                break;
++            }
++        }
++        unsafe { libc::freeifaddrs(addrs) };
++        state
++    }
+     #[cfg(target_os = "windows")]
+     {
+         crate::os::windows::state::operstate(if_name)
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/interface/types.rs netdev-0.48.0/src/interface/types.rs
+--- netdev-0.48.0.orig/src/interface/types.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/interface/types.rs	2026-12-06 11:35:08.767746184 +0000
+@@ -200,6 +200,7 @@
+     // iana.org/assignments/smi-numbers), not a BSD-specific scheme, so illumos' own
+     // <net/if_types.h> uses the same values for the entries below.
+     #[cfg(any(
++        target_os = "aros",
+         target_vendor = "apple",
+         target_os = "openbsd",
+         target_os = "freebsd",
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/os/unix/flags.rs netdev-0.48.0/src/os/unix/flags.rs
+--- netdev-0.48.0.orig/src/os/unix/flags.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/os/unix/flags.rs	2026-12-06 11:35:08.767827984 +0000
+@@ -5,3 +5,10 @@
+ pub fn is_running(interface: &Interface) -> bool {
+     interface.flags & (IFF_RUNNING as u32) != 0
+ }
++
++// AROS: as on BSD, a physical interface is one that is up and running and is
++// neither a tun nor the loopback.
++#[cfg(target_os = "aros")]
++pub fn is_physical_interface(interface: &Interface) -> bool {
++    interface.is_up() && interface.is_running() && !interface.is_tun() && !interface.is_loopback()
++}
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/os/unix/sockaddr.rs netdev-0.48.0/src/os/unix/sockaddr.rs
+--- netdev-0.48.0.orig/src/os/unix/sockaddr.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/os/unix/sockaddr.rs	2026-12-06 11:35:08.767662884 +0000
+@@ -170,6 +170,7 @@
+ }
+ 
+ #[cfg(any(
++    target_os = "aros",
+     target_vendor = "apple",
+     target_os = "freebsd",
+     target_os = "netbsd",
+@@ -277,6 +278,7 @@
+ 
+ /// Returns the length of an address supplied by getifaddrs.
+ #[cfg(any(
++    target_os = "aros",
+     target_vendor = "apple",
+     target_os = "freebsd",
+     target_os = "netbsd",
+@@ -348,6 +350,7 @@
+ }
+ 
+ #[cfg(any(
++    target_os = "aros",
+     target_vendor = "apple",
+     target_os = "freebsd",
+     target_os = "netbsd",
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/os/unix/types.rs netdev-0.48.0/src/os/unix/types.rs
+--- netdev-0.48.0.orig/src/os/unix/types.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/os/unix/types.rs	2026-12-06 11:35:08.767915684 +0000
+@@ -32,3 +32,8 @@
+ 
+ #[cfg(target_os = "illumos")]
+ pub use crate::os::illumos::types::get_interface_type;
++
++#[cfg(target_os = "aros")]
++pub fn get_interface_type(_addr_ref: &libc::ifaddrs) -> crate::interface::types::InterfaceType {
++    crate::interface::types::InterfaceType::Unknown
++}
+diff -ruN -x .cargo-ok -x .git -x target netdev-0.48.0.orig/src/stats/counters.rs netdev-0.48.0/src/stats/counters.rs
+--- netdev-0.48.0.orig/src/stats/counters.rs	2006-07-24 02:21:28.000000000 +0100
++++ netdev-0.48.0/src/stats/counters.rs	2026-12-06 12:50:19.254765747 +0000
+@@ -42,6 +42,13 @@
+     })
+ }
+ 
++// AROS: the counters live in if_data, which its getifaddrs() does not
++// carry, so no statistics are reported.
++#[cfg(target_os = "aros")]
++pub(crate) fn get_stats(_ifa: Option<&libc::ifaddrs>, _name: &str) -> Option<InterfaceStats> {
++    None
++}
++
+ #[cfg(any(target_os = "linux", target_os = "android"))]
+ pub(crate) fn get_stats(_ifa: Option<&libc::ifaddrs>, name: &str) -> Option<InterfaceStats> {
+     get_stats_from_name(name)
+@@ -163,6 +170,12 @@
+     {
+         iface.stats = None;
+     }
++    #[cfg(target_os = "aros")]
++    {
++        // the counters live in if_data, which AROS's getifaddrs() fills in
++        // only as far as the MTU
++        iface.stats = None;
++    }
+     Ok(())
+ }
+ 

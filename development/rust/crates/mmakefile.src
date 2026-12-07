@@ -48,10 +48,11 @@ include $(SRCDIR)/config/aros-contrib.cfg
 #MM     contrib-rust-crates-iced contrib-rust-crates-iced-tiny-skia contrib-rust-crates-iced-aros \
 #MM     contrib-rust-crates-fontique \
 #MM     contrib-rust-crates-atomicwrites contrib-rust-crates-copypasta \
-#MM     contrib-rust-crates-cpal contrib-rust-crates-filetime \
+#MM     contrib-rust-crates-cpal contrib-rust-crates-ctrlc contrib-rust-crates-filetime \
 #MM     contrib-rust-crates-glutin contrib-rust-crates-kiddo \
 #MM     contrib-rust-crates-libc0185 contrib-rust-crates-libloading08 \
 #MM     contrib-rust-crates-libsqlite3-sys contrib-rust-crates-naga \
+#MM     contrib-rust-crates-netdev \
 #MM     contrib-rust-crates-num-cpus contrib-rust-crates-open \
 #MM     contrib-rust-crates-polling contrib-rust-crates-quinn-udp \
 #MM     contrib-rust-crates-raw-window-handle contrib-rust-crates-ring \
@@ -92,6 +93,8 @@ contrib-rust-crates :
     patch=$(CONTRIB_RUST_CRATE_COPYPASTA)-aros.diff
 %rust_crate mmake=contrib-rust-crates-cpal crate=cpal version=$(CONTRIB_RUST_CPAL_VERSION) \
     patch=$(CONTRIB_RUST_CRATE_CPAL)-aros.diff
+%rust_crate mmake=contrib-rust-crates-ctrlc crate=ctrlc version=$(CONTRIB_RUST_CTRLC_VERSION) \
+    patch=$(CONTRIB_RUST_CRATE_CTRLC)-aros.diff
 %rust_crate mmake=contrib-rust-crates-filetime crate=filetime version=$(CONTRIB_RUST_FILETIME_VERSION) \
     patch=$(CONTRIB_RUST_CRATE_FILETIME)-aros.diff
 %rust_crate mmake=contrib-rust-crates-glutin crate=glutin version=$(CONTRIB_RUST_GLUTIN_VERSION) \
@@ -106,6 +109,8 @@ contrib-rust-crates :
     patch=$(CONTRIB_RUST_CRATE_LIBSQLITE3_SYS)-aros.diff
 %rust_crate mmake=contrib-rust-crates-naga crate=naga version=$(CONTRIB_RUST_NAGA_VERSION) \
     patch=$(CONTRIB_RUST_CRATE_NAGA)-aros.diff
+%rust_crate mmake=contrib-rust-crates-netdev crate=netdev version=$(CONTRIB_RUST_NETDEV_VERSION) \
+    patch=$(CONTRIB_RUST_CRATE_NETDEV)-aros.diff
 %rust_crate mmake=contrib-rust-crates-num-cpus crate=num_cpus version=$(CONTRIB_RUST_NUM_CPUS_VERSION) \
     patch=$(CONTRIB_RUST_CRATE_NUM_CPUS)-aros.diff
 %rust_crate mmake=contrib-rust-crates-open crate=open version=$(CONTRIB_RUST_OPEN_VERSION) \
@@ -228,10 +233,11 @@ contrib-rust-crates-abicheck :
 #MM     contrib-rust-crates-iced contrib-rust-crates-iced-tiny-skia contrib-rust-crates-iced-aros \
 #MM     contrib-rust-crates-fontique \
 #MM     contrib-rust-crates-atomicwrites contrib-rust-crates-copypasta \
-#MM     contrib-rust-crates-cpal contrib-rust-crates-filetime \
+#MM     contrib-rust-crates-cpal contrib-rust-crates-ctrlc contrib-rust-crates-filetime \
 #MM     contrib-rust-crates-glutin contrib-rust-crates-kiddo \
 #MM     contrib-rust-crates-libc0185 contrib-rust-crates-libloading08 \
 #MM     contrib-rust-crates-libsqlite3-sys contrib-rust-crates-naga \
+#MM     contrib-rust-crates-netdev \
 #MM     contrib-rust-crates-num-cpus contrib-rust-crates-open \
 #MM     contrib-rust-crates-polling contrib-rust-crates-quinn-udp \
 #MM     contrib-rust-crates-raw-window-handle contrib-rust-crates-ring \
@@ -256,12 +262,14 @@ contrib-rust-crates-abicheck :
         atomicwrites=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_ATOMICWRITES) \
         copypasta=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_COPYPASTA) \
         cpal=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_CPAL) \
+        ctrlc=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_CTRLC) \
         filetime=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_FILETIME) \
         glutin=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_GLUTIN) \
         kiddo=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_KIDDO) \
         libloading08:libloading=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_LIBLOADING08) \
         libsqlite3-sys=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_LIBSQLITE3_SYS) \
         naga=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_NAGA) \
+        netdev=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_NETDEV) \
         num_cpus=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_NUM_CPUS) \
         open=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_OPEN) \
         polling=$(RUST_CRATESDIR)/$(CONTRIB_RUST_CRATE_POLLING) \
