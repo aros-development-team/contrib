@@ -3,7 +3,8 @@
 #
 # OpenCode for AROS: a Zune client for OpenCode (https://opencode.ai), the open source AI
 # coding agent, plus ocworker (makes this machine a "machine" of the OpenCode server) and
-# OCUpdate. Source: https://github.com/Ashahell/Opencode4Aros (MIT licence).
+# OCUpdate, with the user guide OpenCode.guide (made from docs/OpenCode.md with Python, which
+# the AROS build needs anyway). Source: https://github.com/Ashahell/Opencode4Aros (MIT licence).
 #
 # The sources come from the project's release (OpenCode-<version>-src.tar.gz); they are built
 # against contrib's curl, openssl and jansson. The app does not look for updates by itself in
@@ -12,7 +13,7 @@
 
 include $(SRCDIR)/config/aros-contrib.cfg
 
-OPENCODE_VERSION := 0.8.2
+OPENCODE_VERSION := 1.0.0
 OPENCODE_REPO    := https://github.com/Ashahell/Opencode4Aros/releases/download/v$(OPENCODE_VERSION)
 OPENCODE_ARCHIVE := OpenCode-$(OPENCODE_VERSION)-src
 OPENCODE_SRC     := $(PORTSDIR)/opencode/OpenCode-$(OPENCODE_VERSION)
@@ -50,7 +51,7 @@ TARGETDIR        := $(AROS_CONTRIB)/Networking/Apps/OpenCode
 
 # libocore: the OpenCode API (generated from upstream's OpenAPI document), the event store,
 # SSE, WebSocket, Noise, the machine worker's file and process calls, and the updater.
-OCORE_FILES := oc_rt oc_noise oc_mfs oc_mproc oc_aros_tls oc_update oc_store oc_sse oc_net \
+OCORE_FILES := oc_rt oc_noise oc_mfs oc_mproc oc_aros_tls oc_aros_crash oc_update oc_store oc_sse oc_net \
     oc_ws oc_sys oc_local ocore
 OCORE := $(addprefix $(OPENCODE_SRC)/ocore/src/,$(OCORE_FILES)) \
     $(OPENCODE_SRC)/ocore/gen/oc_types $(OPENCODE_SRC)/ocore/gen/oc_api
@@ -92,5 +93,8 @@ contrib-networking-apps-opencode-docs :
 	@$(MKDIR) $(TARGETDIR)
 	@$(CP) $(OPENCODE_SRC)/LICENSE $(TARGETDIR)/LICENSE
 	@$(CP) $(OPENCODE_SRC)/dist/contrib/OpenCode.readme $(TARGETDIR)/OpenCode.readme
+	@$(PYTHON) $(OPENCODE_SRC)/tools/docgen.py $(OPENCODE_SRC)/docs/OpenCode.md \
+	    --guide $(TARGETDIR)/OpenCode.guide --version $(OPENCODE_VERSION) \
+	    --date $$(sed -n 's/^#define OC_APP_DATE "\(.*\)"/\1/p' $(OPENCODE_SRC)/app/oc_version.h)
 
 %common
