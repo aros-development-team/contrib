@@ -183,19 +183,19 @@ USER_CPPFLAGS := \
 
 SDL2_ERRORSTUB=$(GENDIR)/$(CURDIR)/SDL2/linklib/SDL_liberror.o
 $(SDL2_ERRORSTUB): $(ARCHSRCDIR)/src/SDL_error.c
-	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS))" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
+	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS) -DSDL2_AROS_LINKLIB)" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
 
 SDL2_LOGSTUB=$(GENDIR)/$(CURDIR)/SDL2/linklib/SDL_liblog.o
 $(SDL2_LOGSTUB): $(ARCHSRCDIR)/src/SDL_log.c
-	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS))" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
+	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS) -DSDL2_AROS_LINKLIB)" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
 
 SDL2_STRINGSTUB=$(GENDIR)/$(CURDIR)/SDL2/linklib/SDL_libstring.o
 $(SDL2_STRINGSTUB): $(ARCHSRCDIR)/src/stdlib/SDL_string.c
-	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS))" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
+	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS) -DSDL2_AROS_LINKLIB)" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
 
 SDL2_THREADSTUB=$(GENDIR)/$(CURDIR)/SDL2/linklib/SDL_libthread.o
 $(SDL2_THREADSTUB): $(ARCHSRCDIR)/src/thread/SDL_thread.c
-	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS))" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
+	%compile_q cmd="$(strip $(TARGET_CC) $(TARGET_SYSROOT))" opt="$(strip $(CFLAGS) $(CPPFLAGS) -DSDL2_AROS_LINKLIB)" iquote="$(CFLAGS_IQUOTE)" iquote_end="$(CFLAGS_IQUOTE_END)"
 
 SDL2LINKLIBOBJS := \
     $(SDL2_LOGSTUB) \

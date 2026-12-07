@@ -4391,12 +4391,12 @@ diff -ruN SDL2-2.32.10/src/SDL.c SDL2-2.32.10.aros/src/SDL.c
  #elif defined(__NGAGE__)
 diff -ruN SDL2-2.32.10/src/SDL_error.c SDL2-2.32.10.aros/src/SDL_error.c
 --- SDL2-2.32.10/src/SDL_error.c	2025-01-01 15:47:53.000000000 +0000
-+++ SDL2-2.32.10.aros/src/SDL_error.c	2026-12-07 07:13:15.030540704 +0000
-@@ -25,8 +25,37 @@
++++ SDL2-2.32.10.aros/src/SDL_error.c	2026-12-07 16:33:14.560901641 +0000
+@@ -25,8 +25,46 @@
  #include "SDL_error.h"
  #include "SDL_error_c.h"
  
-+#if defined(__AROS__) && !(defined(SDL2_AROS_SHARED) || defined(SDL2_AROS_STATIC))
++#if defined(__AROS__) && defined(SDL2_AROS_LINKLIB)
 +/* Link library side of SDL2.library. Varargs cannot go through the vector
 +   table, so this SDL_SetError() lives here and hands its arguments to the
 +   library, which owns the buffer SDL_GetError() reads. */
@@ -4408,29 +4408,38 @@ diff -ruN SDL2-2.32.10/src/SDL_error.c SDL2-2.32.10.aros/src/SDL_error.c
 +/* SDL_VSetError() came with SDL2.library 53.13 */
 +static SDL_bool SDL_AROS_HasVSetError(void)
 +{
-+    struct Library *base = __aros_getbase_SDL2Base();
++    static int has = -1;
 +
-+    return base && (base->lib_Version > 53 ||
-+                    (base->lib_Version == 53 && base->lib_Revision >= 13));
++    if (has < 0) {
++        struct Library *base = __aros_getbase_SDL2Base();
++
++        if (!base) {
++            return SDL_FALSE;
++        }
++        has = base->lib_Version > 53 ||
++              (base->lib_Version == 53 && base->lib_Revision >= 13);
++    }
++    return has;
 +}
 +#endif
 +
  int SDL_SetError(SDL_PRINTF_FORMAT_STRING const char *fmt, ...)
  {
-+#if defined(__AROS__) && !(defined(SDL2_AROS_SHARED) || defined(SDL2_AROS_STATIC))
++#if defined(__AROS__) && defined(SDL2_AROS_LINKLIB)
 +    if (fmt && SDL_AROS_HasVSetError()) {
 +        va_list ap;
++        int result;
 +
 +        va_start(ap, fmt);
-+        SDL_VSetError(fmt, ap);
++        result = SDL_VSetError(fmt, ap);
 +        va_end(ap);
-+        return -1;
++        return result;
 +    }
 +#endif
      /* Ignore call if invalid format pointer was passed */
      if (fmt) {
          va_list ap;
-@@ -60,6 +89,43 @@
+@@ -60,6 +98,43 @@
      return -1;
  }
  
@@ -4474,7 +4483,7 @@ diff -ruN SDL2-2.32.10/src/SDL_error.c SDL2-2.32.10.aros/src/SDL_error.c
  /* Available for backwards compatibility */
  const char *SDL_GetError(void)
  {
-@@ -120,4 +186,6 @@
+@@ -120,4 +195,6 @@
      return errstr;
  }
  
