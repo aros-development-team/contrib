@@ -5,7 +5,8 @@ include $(SRCDIR)/config/aros-contrib.cfg
 
 #MM- contrib-sdl2-sdl-mixer : development-SDL2_mixer
 
-#MM- development-SDL2_mixer : SDL2-aros-lib development-libvorbis development-libmikmod
+#MM- development-SDL2_mixer : SDL2-aros-lib development-libvorbis development-libmikmod \
+#MM     development-opusfile
 
 SDL_MIXER_EXTRA_OPTS := \
         LIBMIKMOD_CONFIG='$(AROS_DEVELOPER)/bin/libmikmod-config' \
@@ -14,6 +15,7 @@ SDL_MIXER_EXTRA_OPTS := \
         --disable-music-ogg-shared \
         --disable-music-cmd \
         --disable-music-flac \
+        OPUSFILE_LIBS='-lopusfile -lopus -logg' \
         libdir=$(AROS_LIB)
 
 ifeq ($(AROS_TARGET_CPU),m68k)
