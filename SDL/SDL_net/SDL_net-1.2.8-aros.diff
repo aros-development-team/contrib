@@ -2628,3 +2628,16 @@ diff -ruN SDL_net-1.2.8/SDLnetUDP.c.orig SDL_net-1.2.8.aros/SDLnetUDP.c.orig
 +	}
 +}
 +
+diff -ruN SDL_net-1.2.8/SDL_net.pc.in SDL_net-1.2.8.aros/SDL_net.pc.in
+--- SDL_net-1.2.8/SDL_net.pc.in	2012-01-15 16:20:10.000000000 +0000
++++ SDL_net-1.2.8.aros/SDL_net.pc.in	2026-12-08 03:21:06.303828995 +0000
+@@ -7,5 +7,9 @@
+ Description: net library for Simple DirectMedia Layer
+ Version: @VERSION@
+ Requires: sdl >= @SDL_VERSION@
++# On AROS the SDLNet_* entry points are macros in SDL_net.h expanding to
++# AROSSDLNet_*(SocketBase, ...), so it is the caller that refers to
++# SocketBase. Only libnet.a defines it, and it has no .pc of its own.
++Libs.private: -lnet
+ Libs: -L${libdir} -lSDL_net
+ Cflags: -I${includedir}/SDL

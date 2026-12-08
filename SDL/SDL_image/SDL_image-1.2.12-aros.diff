@@ -61,3 +61,17 @@ diff -ruN SDL_image-1.2.12/config.sub SDL_image-1.2.12.aros/config.sub
  	| romp-* | rs6000-* | rx-* \
  	| sh-* | sh[1234]-* | sh[24]a-* | sh[24]aeb-* | sh[23]e-* | sh[34]eb-* | sheb-* | shbe-* \
  	| shle-* | sh[1234]le-* | sh3ele-* | sh64-* | sh64le-* \
+diff -ruN SDL_image-1.2.12/SDL_image.pc.in SDL_image-1.2.12.aros/SDL_image.pc.in
+--- SDL_image-1.2.12/SDL_image.pc.in	2012-01-21 01:51:33.000000000 +0000
++++ SDL_image-1.2.12.aros/SDL_image.pc.in	2026-12-08 03:27:05.083061366 +0000
+@@ -7,6 +7,10 @@
+ Description: image loading library for Simple DirectMedia Layer
+ Version: @VERSION@
+ Requires: sdl >= @SDL_VERSION@
++# libSDL_image.a has the PNG and JPEG loaders compiled in and leaves their
++# symbols unresolved - 19 png_* and 9 jpeg_* - so a static link needs both.
++# libpng brings zlib with it.
++Requires.private: libpng libjpeg
+ Libs: -L${libdir} -lSDL_image
+ Cflags: -I${includedir}/SDL
+ 

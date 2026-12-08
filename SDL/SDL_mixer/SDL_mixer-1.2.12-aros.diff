@@ -173,3 +173,18 @@ diff -ruN SDL_mixer-1.2.12/timidity/config.h SDL_mixer-1.2.12.aros/timidity/conf
  #else
  #define DEFAULT_PATH	"/etc/timidity"
  #define DEFAULT_PATH1	"/usr/share/timidity"
+diff -ruN SDL_mixer-1.2.12/SDL_mixer.pc.in SDL_mixer-1.2.12.aros/SDL_mixer.pc.in
+--- SDL_mixer-1.2.12/SDL_mixer.pc.in	2012-01-15 22:01:04.000000000 +0000
++++ SDL_mixer-1.2.12.aros/SDL_mixer.pc.in	2026-12-08 02:55:44.066708293 +0000
+@@ -7,6 +7,11 @@
+ Description: mixer library for Simple DirectMedia Layer
+ Version: @VERSION@
+ Requires: sdl >= @SDL_VERSION@
++# libSDL_mixer.a has the mod and ogg decoders compiled in and references
++# MikMod_Init, Player_Start and ov_open_callbacks, so a static link needs
++# these too. vorbisfile brings vorbis and ogg with it. On m68k the mod
++# decoder is disabled, where libmikmod is then merely unused.
++Requires.private: libmikmod vorbisfile
+ Libs: -L${libdir} -lSDL_mixer
+ Cflags: -I${includedir}/SDL
+ 
