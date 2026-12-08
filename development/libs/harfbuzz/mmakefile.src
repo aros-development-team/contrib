@@ -9,11 +9,30 @@ REPOSITORIES := https://github.com/harfbuzz/harfbuzz/releases/download/$(HARFBUZ
 # CMake is community-maintained upstream (Meson is primary), but it is what the
 # rest of contrib builds with. AROS's CMake platform defines no system search
 # prefixes and names the freetype linklib "freetype2", so point the find
-# modules at the SDK explicitly. Only libharfbuzz and libharfbuzz-icu are built.
-# freetype2.library does not export several functions HarfBuzz uses (FT_Get_Paint,
-# FT_Reference_Face, FT_Sfnt_Table_Info, ...), so users must link freetype2.static;
-# probe against it too so the FT_* feature checks match.
-HARFBUZZ_OPTIONS := \
+# modules at the include dirs explicitly. Only libharfbuzz and libharfbuzz-icu
+# are built.
+#
+# The freetype the FT_* feature checks probe against comes from freetype2.pc.
+# CMake's FindFreetype uses pkg-config as a hint at most and holds one cache
+# entry that has to name libraries rather than carry a link line, so the -l
+# names are turned back into archive paths and joined with semicolons.
+#
+# That replaces a hand-written freetype2.static;libpng;libz, which named the
+# png and zlib only that archive needs and was justified by freetype2.library
+# lacking FT_Get_Paint, FT_Reference_Face and FT_Sfnt_Table_Info. It exports
+# those now, and all 36 FT entry points libharfbuzz refers to, so the probe
+# and the freetype2 that harfbuzz.pc tells consumers to link are the same one
+# rather than two separate copies of the library.
+#
+# ICU keeps its single archive: nothing is linked here - both products are
+# static libraries - so the entry only has to satisfy FindICU, which rejects a
+# list, and harfbuzz-icu.pc already declares icu-uc for consumers.
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+aros_pc_archives = $(shell $(AROS_PKGCONFIG) --libs-only-l $(1) | \
+    $(SED) -e 's#-l\([^ ]*\)#$(AROS_LIB)/lib\1.a#g' -e 's#  *#;#g' -e 's#;*$$##')
+
+HARFBUZZ_FREETYPE_LIBS = $(call aros_pc_archives,freetype2)
+HARFBUZZ_OPTIONS = \
     -DCMAKE_VERBOSE_MAKEFILE:BOOL=OFF \
     -DBUILD_SHARED_LIBS=OFF \
     -DCMAKE_INSTALL_LIBDIR=lib \
@@ -26,7 +45,7 @@ HARFBUZZ_OPTIONS := \
     -DHB_BUILD_UTILS=OFF \
     -DFREETYPE_INCLUDE_DIR_ft2build=$(AROS_INCLUDES) \
     -DFREETYPE_INCLUDE_DIR_freetype2=$(AROS_INCLUDES) \
-    -DFREETYPE_LIBRARY_RELEASE="$(AROS_LIB)/libfreetype2.static.a;$(AROS_LIB)/libpng.a;$(AROS_LIB)/libz.a" \
+    -DFREETYPE_LIBRARY_RELEASE="$(HARFBUZZ_FREETYPE_LIBS)" \
     -DICU_INCLUDE_DIR=$(AROS_INCLUDES) \
     -DICU_UC_LIBRARY_RELEASE=$(AROS_LIB)/libicuuc.a
 
