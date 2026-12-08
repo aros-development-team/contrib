@@ -15,7 +15,6 @@ SDL_MIXER_EXTRA_OPTS := \
         --disable-music-ogg-shared \
         --disable-music-cmd \
         --disable-music-flac \
-        OPUSFILE_LIBS='-lopusfile -lopus -logg' \
         libdir=$(AROS_LIB)
 
 ifeq ($(AROS_TARGET_CPU),m68k)
