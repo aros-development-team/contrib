@@ -267,9 +267,14 @@ EXEDIR  := $(AROS_TESTS)/OpenAL
 
 USER_INCLUDES := -I$(AROS_INCLUDES)/SDL -I$(AROS_CONTRIB_INCLUDES)
 
+# pthread is openal-info's own: it is not something openal.pc has to say,
+# the link stub needing nothing itself.
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+OPENAL_UTILS_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l openal)) pthread
+
 %build_progs mmake=contrib-openal-utils \
     targetdir=$(EXEDIR) \
-    files="$(addprefix $(OPENALARCHSRCDIR)/utils/,$(FILES))" uselibs="openal pthread"
+    files="$(addprefix $(OPENALARCHSRCDIR)/utils/,$(FILES))" uselibs="$(OPENAL_UTILS_LIBS)"
 
 #
 #  Targets to build the examples(s)
@@ -291,7 +296,18 @@ USER_INCLUDES := -I$(AROS_INCLUDES)/SDL -I$(AROS_CONTRIB_INCLUDES)
 
 EXEDIR  := $(AROS_TESTS)/OpenAL
 
-OALECOMMONFILES := common/alhelpers common/sdl_sound
+# The decoders are SDL_sound's, not the examples': they only call Sound_Init
+# and friends, through common/sdl_sound.c. SDL_sound.pc names the ones it was
+# built with, so the list does not have to be kept in step with it - the
+# vorbis it used to name is not among them. pthread is the examples' own.
+OPENAL_EXAMPLE_LIBS = $(patsubst -l%,%,$(shell \
+    $(AROS_PKGCONFIG) --libs-only-l SDL_sound openal)) pthread
+
+# common/sdl_sound.c was a helper of openal-soft's that no longer exists: the
+# examples call SDL_sound directly now, allatency, alreverb and alstream
+# including SDL_sound.h themselves. alhelpers.c in turn uses al_nssleep from
+# the library's own common/threads.c.
+OALECOMMONFILES := common/alhelpers ../common/threads
 
 ALFFPLAYFILES   := alffplay $(OALECOMMONFILES)
 ALLATENCYFILES  := allatency $(OALECOMMONFILES)
@@ -299,32 +315,35 @@ ALLOOPBACKFILES := alloopback $(OALECOMMONFILES)
 ALREVERBFILES   := alreverb $(OALECOMMONFILES)
 ALSTREAMFILES   := alstream $(OALECOMMONFILES)
 
-USER_INCLUDES := -I$(AROS_INCLUDES)/SDL -I$(AROS_CONTRIB_INCLUDES) -iquote $(OPENALARCHSRCDIR)/include
+# alhelpers.h includes openal-soft's own threads.h, which lives beside the
+# library sources rather than in the examples.
+USER_INCLUDES := -I$(AROS_INCLUDES)/SDL -I$(AROS_CONTRIB_INCLUDES) \
+    -iquote $(OPENALARCHSRCDIR)/include -iquote $(OPENALARCHSRCDIR)/common
 
 %build_prog mmake=openal-examples-alffplay \
     progname=alffplay targetdir=$(EXEDIR) \
     files="$(addprefix $(OPENALARCHSRCDIR)/examples/,$(ALFFPLAYFILES))" \
-    uselibs="SDL_sound SDL mikmod speex vorbis ogg openal pthread"
+    uselibs="$(OPENAL_EXAMPLE_LIBS)"
 
 %build_prog mmake=openal-examples-allatency \
     progname=allatency targetdir=$(EXEDIR) \
     files="$(addprefix $(OPENALARCHSRCDIR)/examples/,$(ALLATENCYFILES))" \
-    uselibs="SDL_sound SDL mikmod speex vorbis ogg openal pthread"
+    uselibs="$(OPENAL_EXAMPLE_LIBS)"
 
 %build_prog mmake=openal-examples-alloopback \
     progname=alloopback targetdir=$(EXEDIR) \
     files="$(addprefix $(OPENALARCHSRCDIR)/examples/,$(ALLOOPBACKFILES))" \
-    uselibs="SDL_sound SDL mikmod speex vorbis ogg openal pthread"
+    uselibs="$(OPENAL_EXAMPLE_LIBS)"
 
 %build_prog mmake=openal-examples-alreverb \
     progname=alreverb targetdir=$(EXEDIR) \
     files="$(addprefix $(OPENALARCHSRCDIR)/examples/,$(ALREVERBFILES))" \
-    uselibs="SDL_sound SDL mikmod speex vorbis ogg openal pthread"
+    uselibs="$(OPENAL_EXAMPLE_LIBS)"
 
 %build_prog mmake=openal-examples-alstream \
     progname=alstream targetdir=$(EXEDIR) \
     files="$(addprefix $(OPENALARCHSRCDIR)/examples/,$(ALSTREAMFILES))" \
-    uselibs="SDL_sound SDL mikmod speex vorbis ogg openal pthread"
+    uselibs="$(OPENAL_EXAMPLE_LIBS)"
 
 #
 #  Targets to copy includes
@@ -335,5 +354,35 @@ USER_INCLUDES := -I$(AROS_INCLUDES)/SDL -I$(AROS_CONTRIB_INCLUDES) -iquote $(OPE
 
 INCLUDE_FILES := alc.h alext.h al.h efx.h efx-creative.h efx-presets.h
 %copy_includes mmake=contrib-openal-includes dir=$(OPENALARCHSRCDIR)/include/AL path=AL includes=$(INCLUDE_FILES)
+
+#
+#  pkg-config
+#
+#  Upstream's template, which this build has never filled in: the cmake build
+#  it belongs to is not the one used here. libopenal.a is the link stub for
+#  openal.library and leaves nothing unresolved, so -lopenal is all a consumer
+#  needs - the static build of the same sources, libopenal.static.a, is what
+#  wants pthread and the rest, and is not what this file describes.
+
+#MM- contrib-openal-library : contrib-openal-pkgconfig
+#MM contrib-openal-pkgconfig : contrib-openal-fetch
+#MM
+contrib-openal-pkgconfig : $(AROS_LIB)/pkgconfig/openal.pc
+
+$(AROS_LIB)/pkgconfig/openal.pc : $(OPENALARCHSRCDIR)/openal.pc.in $(SRCDIR)/$(CURDIR)/mmakefile.src
+	$(Q)$(ECHO) "Generating pkgconfig/openal.pc ..."
+	%mkdir_q dir=$(AROS_LIB)/pkgconfig
+	$(Q)$(SED) \
+		-e 's#@prefix@#/$(AROS_DIR_DEVELOPER)#g' \
+		-e 's#@exec_prefix@#$${prefix}#g' \
+		-e 's#@libdir@#$${exec_prefix}/lib#g' \
+		-e 's#@includedir@#$${prefix}/include#g' \
+		-e 's#@PACKAGE_VERSION@#$(OPENAL_VERSION)#g' \
+		-e 's#@LIBNAME@#openal#g' \
+		-e 's#@PKG_CONFIG_REQUIRES@##g' \
+		-e 's#@PKG_CONFIG_LIBS@##g' \
+		-e 's#@PKG_CONFIG_PRIVATE_LIBS@##g' \
+		-e 's#@PKG_CONFIG_CFLAGS@##g' \
+		$< > $@
 
 %common

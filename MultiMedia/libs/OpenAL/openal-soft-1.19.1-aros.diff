@@ -827,3 +827,325 @@ diff -ruN openal-soft-1.19.1/Alc/helpers.c openal-soft-1.19.1.aros/Alc/helpers.c
  #elif defined(HAVE_PTHREAD_SETSCHEDPARAM) && !defined(__OpenBSD__)
      if(RTPrioLevel > 0)
      {
+diff -ruN openal-soft-1.19.1/examples/allatency.c openal-soft-1.19.1.aros/examples/allatency.c
+--- openal-soft-1.19.1/examples/allatency.c
++++ openal-soft-1.19.1.aros/examples/allatency.c
+@@ -36,18 +36,21 @@
+ #include "common/alhelpers.h"
+ 
+ 
+-static LPALSOURCEDSOFT alSourcedSOFT;
+-static LPALSOURCE3DSOFT alSource3dSOFT;
+-static LPALSOURCEDVSOFT alSourcedvSOFT;
+-static LPALGETSOURCEDSOFT alGetSourcedSOFT;
+-static LPALGETSOURCE3DSOFT alGetSource3dSOFT;
+-static LPALGETSOURCEDVSOFT alGetSourcedvSOFT;
+-static LPALSOURCEI64SOFT alSourcei64SOFT;
+-static LPALSOURCE3I64SOFT alSource3i64SOFT;
+-static LPALSOURCEI64VSOFT alSourcei64vSOFT;
+-static LPALGETSOURCEI64SOFT alGetSourcei64SOFT;
+-static LPALGETSOURCE3I64SOFT alGetSource3i64SOFT;
+-static LPALGETSOURCEI64VSOFT alGetSourcei64vSOFT;
++/* openal.library exports the core API only, so these extension entry points
++ * are looked up at run time, as OpenAL intends. The pointers are renamed
++ * because <AL/alext.h> already declares the names themselves. */
++static LPALSOURCEDSOFT p_alSourcedSOFT;
++static LPALSOURCE3DSOFT p_alSource3dSOFT;
++static LPALSOURCEDVSOFT p_alSourcedvSOFT;
++static LPALGETSOURCEDSOFT p_alGetSourcedSOFT;
++static LPALGETSOURCE3DSOFT p_alGetSource3dSOFT;
++static LPALGETSOURCEDVSOFT p_alGetSourcedvSOFT;
++static LPALSOURCEI64SOFT p_alSourcei64SOFT;
++static LPALSOURCE3I64SOFT p_alSource3i64SOFT;
++static LPALSOURCEI64VSOFT p_alSourcei64vSOFT;
++static LPALGETSOURCEI64SOFT p_alGetSourcei64SOFT;
++static LPALGETSOURCE3I64SOFT p_alGetSource3i64SOFT;
++static LPALGETSOURCEI64VSOFT p_alGetSourcei64vSOFT;
+ 
+ /* LoadBuffer loads the named audio file into an OpenAL buffer object, and
+  * returns the new buffer ID.
+@@ -157,7 +160,7 @@
+     }
+ 
+     /* Define a macro to help load the function pointers. */
+-#define LOAD_PROC(x)  ((x) = alGetProcAddress(#x))
++#define LOAD_PROC(x)  ((p_##x) = alGetProcAddress(#x))
+     LOAD_PROC(alSourcedSOFT);
+     LOAD_PROC(alSource3dSOFT);
+     LOAD_PROC(alSourcedvSOFT);
+@@ -199,7 +202,7 @@
+         /* Get the source offset and latency. AL_SEC_OFFSET_LATENCY_SOFT will
+          * place the offset (in seconds) in offsets[0], and the time until that
+          * offset will be heard (in seconds) in offsets[1]. */
+-        alGetSourcedvSOFT(source, AL_SEC_OFFSET_LATENCY_SOFT, offsets);
++        p_alGetSourcedvSOFT(source, AL_SEC_OFFSET_LATENCY_SOFT, offsets);
+         printf("\rOffset: %f - Latency:%3u ms  ", offsets[0], (ALuint)(offsets[1]*1000));
+         fflush(stdout);
+     } while(alGetError() == AL_NO_ERROR && state == AL_PLAYING);
+diff -ruN openal-soft-1.19.1/examples/alloopback.c openal-soft-1.19.1.aros/examples/alloopback.c
+--- openal-soft-1.19.1/examples/alloopback.c
++++ openal-soft-1.19.1.aros/examples/alloopback.c
+@@ -56,15 +56,18 @@
+     ALCsizei FrameSize;
+ } PlaybackInfo;
+ 
+-static LPALCLOOPBACKOPENDEVICESOFT alcLoopbackOpenDeviceSOFT;
+-static LPALCISRENDERFORMATSUPPORTEDSOFT alcIsRenderFormatSupportedSOFT;
+-static LPALCRENDERSAMPLESSOFT alcRenderSamplesSOFT;
++/* openal.library exports the core API only, so these extension entry points
++ * are looked up at run time, as OpenAL intends. The pointers are renamed
++ * because <AL/alext.h> already declares the names themselves. */
++static LPALCLOOPBACKOPENDEVICESOFT p_alcLoopbackOpenDeviceSOFT;
++static LPALCISRENDERFORMATSUPPORTEDSOFT p_alcIsRenderFormatSupportedSOFT;
++static LPALCRENDERSAMPLESSOFT p_alcRenderSamplesSOFT;
+ 
+ 
+ void SDLCALL RenderSDLSamples(void *userdata, Uint8 *stream, int len)
+ {
+     PlaybackInfo *playback = (PlaybackInfo*)userdata;
+-    alcRenderSamplesSOFT(playback->Device, stream, len/playback->FrameSize);
++    p_alcRenderSamplesSOFT(playback->Device, stream, len/playback->FrameSize);
+ }
+ 
+ 
+@@ -146,7 +149,7 @@
+     }
+ 
+     /* Define a macro to help load the function pointers. */
+-#define LOAD_PROC(x)  ((x) = alcGetProcAddress(NULL, #x))
++#define LOAD_PROC(x)  ((p_##x) = alcGetProcAddress(NULL, #x))
+     LOAD_PROC(alcLoopbackOpenDeviceSOFT);
+     LOAD_PROC(alcIsRenderFormatSupportedSOFT);
+     LOAD_PROC(alcRenderSamplesSOFT);
+@@ -208,14 +211,14 @@
+     playback.FrameSize = obtained.channels * SDL_AUDIO_BITSIZE(obtained.format) / 8;
+ 
+     /* Initialize OpenAL loopback device, using our format attributes. */
+-    playback.Device = alcLoopbackOpenDeviceSOFT(NULL);
++    playback.Device = p_alcLoopbackOpenDeviceSOFT(NULL);
+     if(!playback.Device)
+     {
+         fprintf(stderr, "Failed to open loopback device!\n");
+         goto error;
+     }
+     /* Make sure the format is supported before setting them on the device. */
+-    if(alcIsRenderFormatSupportedSOFT(playback.Device, attrs[5], attrs[1], attrs[3]) == ALC_FALSE)
++    if(p_alcIsRenderFormatSupportedSOFT(playback.Device, attrs[5], attrs[1], attrs[3]) == ALC_FALSE)
+     {
+         fprintf(stderr, "Render format not supported: %s, %s, %dhz\n",
+                         ChannelsName(attrs[1]), TypeName(attrs[3]), attrs[5]);
+@@ -228,7 +231,7 @@
+         goto error;
+     }
+ 
+-    /* Start SDL playing. Our callback (thus alcRenderSamplesSOFT) will now
++    /* Start SDL playing. Our callback (thus p_alcRenderSamplesSOFT) will now
+      * start being called regularly to update the AL playback state. */
+     SDL_PauseAudio(0);
+ 
+diff -ruN openal-soft-1.19.1/examples/alreverb.c openal-soft-1.19.1.aros/examples/alreverb.c
+--- openal-soft-1.19.1/examples/alreverb.c
++++ openal-soft-1.19.1.aros/examples/alreverb.c
+@@ -38,30 +38,33 @@
+ 
+ 
+ /* Effect object functions */
+-static LPALGENEFFECTS alGenEffects;
+-static LPALDELETEEFFECTS alDeleteEffects;
+-static LPALISEFFECT alIsEffect;
+-static LPALEFFECTI alEffecti;
+-static LPALEFFECTIV alEffectiv;
+-static LPALEFFECTF alEffectf;
+-static LPALEFFECTFV alEffectfv;
+-static LPALGETEFFECTI alGetEffecti;
+-static LPALGETEFFECTIV alGetEffectiv;
+-static LPALGETEFFECTF alGetEffectf;
+-static LPALGETEFFECTFV alGetEffectfv;
++/* openal.library exports the core API only, so these extension entry points
++ * are looked up at run time, as OpenAL intends. The pointers are renamed
++ * because <AL/efx.h> already declares the names themselves. */
++static LPALGENEFFECTS p_alGenEffects;
++static LPALDELETEEFFECTS p_alDeleteEffects;
++static LPALISEFFECT p_alIsEffect;
++static LPALEFFECTI p_alEffecti;
++static LPALEFFECTIV p_alEffectiv;
++static LPALEFFECTF p_alEffectf;
++static LPALEFFECTFV p_alEffectfv;
++static LPALGETEFFECTI p_alGetEffecti;
++static LPALGETEFFECTIV p_alGetEffectiv;
++static LPALGETEFFECTF p_alGetEffectf;
++static LPALGETEFFECTFV p_alGetEffectfv;
+ 
+ /* Auxiliary Effect Slot object functions */
+-static LPALGENAUXILIARYEFFECTSLOTS alGenAuxiliaryEffectSlots;
+-static LPALDELETEAUXILIARYEFFECTSLOTS alDeleteAuxiliaryEffectSlots;
+-static LPALISAUXILIARYEFFECTSLOT alIsAuxiliaryEffectSlot;
+-static LPALAUXILIARYEFFECTSLOTI alAuxiliaryEffectSloti;
+-static LPALAUXILIARYEFFECTSLOTIV alAuxiliaryEffectSlotiv;
+-static LPALAUXILIARYEFFECTSLOTF alAuxiliaryEffectSlotf;
+-static LPALAUXILIARYEFFECTSLOTFV alAuxiliaryEffectSlotfv;
+-static LPALGETAUXILIARYEFFECTSLOTI alGetAuxiliaryEffectSloti;
+-static LPALGETAUXILIARYEFFECTSLOTIV alGetAuxiliaryEffectSlotiv;
+-static LPALGETAUXILIARYEFFECTSLOTF alGetAuxiliaryEffectSlotf;
+-static LPALGETAUXILIARYEFFECTSLOTFV alGetAuxiliaryEffectSlotfv;
++static LPALGENAUXILIARYEFFECTSLOTS p_alGenAuxiliaryEffectSlots;
++static LPALDELETEAUXILIARYEFFECTSLOTS p_alDeleteAuxiliaryEffectSlots;
++static LPALISAUXILIARYEFFECTSLOT p_alIsAuxiliaryEffectSlot;
++static LPALAUXILIARYEFFECTSLOTI p_alAuxiliaryEffectSloti;
++static LPALAUXILIARYEFFECTSLOTIV p_alAuxiliaryEffectSlotiv;
++static LPALAUXILIARYEFFECTSLOTF p_alAuxiliaryEffectSlotf;
++static LPALAUXILIARYEFFECTSLOTFV p_alAuxiliaryEffectSlotfv;
++static LPALGETAUXILIARYEFFECTSLOTI p_alGetAuxiliaryEffectSloti;
++static LPALGETAUXILIARYEFFECTSLOTIV p_alGetAuxiliaryEffectSlotiv;
++static LPALGETAUXILIARYEFFECTSLOTF p_alGetAuxiliaryEffectSlotf;
++static LPALGETAUXILIARYEFFECTSLOTFV p_alGetAuxiliaryEffectSlotfv;
+ 
+ 
+ /* LoadEffect loads the given reverb properties into a new OpenAL effect
+@@ -72,38 +75,38 @@
+     ALenum err;
+ 
+     /* Create the effect object and check if we can do EAX reverb. */
+-    alGenEffects(1, &effect);
++    p_alGenEffects(1, &effect);
+     if(alGetEnumValue("AL_EFFECT_EAXREVERB") != 0)
+     {
+         printf("Using EAX Reverb\n");
+ 
+         /* EAX Reverb is available. Set the EAX effect type then load the
+          * reverb properties. */
+-        alEffecti(effect, AL_EFFECT_TYPE, AL_EFFECT_EAXREVERB);
++        p_alEffecti(effect, AL_EFFECT_TYPE, AL_EFFECT_EAXREVERB);
+ 
+-        alEffectf(effect, AL_EAXREVERB_DENSITY, reverb->flDensity);
+-        alEffectf(effect, AL_EAXREVERB_DIFFUSION, reverb->flDiffusion);
+-        alEffectf(effect, AL_EAXREVERB_GAIN, reverb->flGain);
+-        alEffectf(effect, AL_EAXREVERB_GAINHF, reverb->flGainHF);
+-        alEffectf(effect, AL_EAXREVERB_GAINLF, reverb->flGainLF);
+-        alEffectf(effect, AL_EAXREVERB_DECAY_TIME, reverb->flDecayTime);
+-        alEffectf(effect, AL_EAXREVERB_DECAY_HFRATIO, reverb->flDecayHFRatio);
+-        alEffectf(effect, AL_EAXREVERB_DECAY_LFRATIO, reverb->flDecayLFRatio);
+-        alEffectf(effect, AL_EAXREVERB_REFLECTIONS_GAIN, reverb->flReflectionsGain);
+-        alEffectf(effect, AL_EAXREVERB_REFLECTIONS_DELAY, reverb->flReflectionsDelay);
+-        alEffectfv(effect, AL_EAXREVERB_REFLECTIONS_PAN, reverb->flReflectionsPan);
+-        alEffectf(effect, AL_EAXREVERB_LATE_REVERB_GAIN, reverb->flLateReverbGain);
+-        alEffectf(effect, AL_EAXREVERB_LATE_REVERB_DELAY, reverb->flLateReverbDelay);
+-        alEffectfv(effect, AL_EAXREVERB_LATE_REVERB_PAN, reverb->flLateReverbPan);
+-        alEffectf(effect, AL_EAXREVERB_ECHO_TIME, reverb->flEchoTime);
+-        alEffectf(effect, AL_EAXREVERB_ECHO_DEPTH, reverb->flEchoDepth);
+-        alEffectf(effect, AL_EAXREVERB_MODULATION_TIME, reverb->flModulationTime);
+-        alEffectf(effect, AL_EAXREVERB_MODULATION_DEPTH, reverb->flModulationDepth);
+-        alEffectf(effect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, reverb->flAirAbsorptionGainHF);
+-        alEffectf(effect, AL_EAXREVERB_HFREFERENCE, reverb->flHFReference);
+-        alEffectf(effect, AL_EAXREVERB_LFREFERENCE, reverb->flLFReference);
+-        alEffectf(effect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR, reverb->flRoomRolloffFactor);
+-        alEffecti(effect, AL_EAXREVERB_DECAY_HFLIMIT, reverb->iDecayHFLimit);
++        p_alEffectf(effect, AL_EAXREVERB_DENSITY, reverb->flDensity);
++        p_alEffectf(effect, AL_EAXREVERB_DIFFUSION, reverb->flDiffusion);
++        p_alEffectf(effect, AL_EAXREVERB_GAIN, reverb->flGain);
++        p_alEffectf(effect, AL_EAXREVERB_GAINHF, reverb->flGainHF);
++        p_alEffectf(effect, AL_EAXREVERB_GAINLF, reverb->flGainLF);
++        p_alEffectf(effect, AL_EAXREVERB_DECAY_TIME, reverb->flDecayTime);
++        p_alEffectf(effect, AL_EAXREVERB_DECAY_HFRATIO, reverb->flDecayHFRatio);
++        p_alEffectf(effect, AL_EAXREVERB_DECAY_LFRATIO, reverb->flDecayLFRatio);
++        p_alEffectf(effect, AL_EAXREVERB_REFLECTIONS_GAIN, reverb->flReflectionsGain);
++        p_alEffectf(effect, AL_EAXREVERB_REFLECTIONS_DELAY, reverb->flReflectionsDelay);
++        p_alEffectfv(effect, AL_EAXREVERB_REFLECTIONS_PAN, reverb->flReflectionsPan);
++        p_alEffectf(effect, AL_EAXREVERB_LATE_REVERB_GAIN, reverb->flLateReverbGain);
++        p_alEffectf(effect, AL_EAXREVERB_LATE_REVERB_DELAY, reverb->flLateReverbDelay);
++        p_alEffectfv(effect, AL_EAXREVERB_LATE_REVERB_PAN, reverb->flLateReverbPan);
++        p_alEffectf(effect, AL_EAXREVERB_ECHO_TIME, reverb->flEchoTime);
++        p_alEffectf(effect, AL_EAXREVERB_ECHO_DEPTH, reverb->flEchoDepth);
++        p_alEffectf(effect, AL_EAXREVERB_MODULATION_TIME, reverb->flModulationTime);
++        p_alEffectf(effect, AL_EAXREVERB_MODULATION_DEPTH, reverb->flModulationDepth);
++        p_alEffectf(effect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, reverb->flAirAbsorptionGainHF);
++        p_alEffectf(effect, AL_EAXREVERB_HFREFERENCE, reverb->flHFReference);
++        p_alEffectf(effect, AL_EAXREVERB_LFREFERENCE, reverb->flLFReference);
++        p_alEffectf(effect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR, reverb->flRoomRolloffFactor);
++        p_alEffecti(effect, AL_EAXREVERB_DECAY_HFLIMIT, reverb->iDecayHFLimit);
+     }
+     else
+     {
+@@ -111,21 +114,21 @@
+ 
+         /* No EAX Reverb. Set the standard reverb effect type then load the
+          * available reverb properties. */
+-        alEffecti(effect, AL_EFFECT_TYPE, AL_EFFECT_REVERB);
++        p_alEffecti(effect, AL_EFFECT_TYPE, AL_EFFECT_REVERB);
+ 
+-        alEffectf(effect, AL_REVERB_DENSITY, reverb->flDensity);
+-        alEffectf(effect, AL_REVERB_DIFFUSION, reverb->flDiffusion);
+-        alEffectf(effect, AL_REVERB_GAIN, reverb->flGain);
+-        alEffectf(effect, AL_REVERB_GAINHF, reverb->flGainHF);
+-        alEffectf(effect, AL_REVERB_DECAY_TIME, reverb->flDecayTime);
+-        alEffectf(effect, AL_REVERB_DECAY_HFRATIO, reverb->flDecayHFRatio);
+-        alEffectf(effect, AL_REVERB_REFLECTIONS_GAIN, reverb->flReflectionsGain);
+-        alEffectf(effect, AL_REVERB_REFLECTIONS_DELAY, reverb->flReflectionsDelay);
+-        alEffectf(effect, AL_REVERB_LATE_REVERB_GAIN, reverb->flLateReverbGain);
+-        alEffectf(effect, AL_REVERB_LATE_REVERB_DELAY, reverb->flLateReverbDelay);
+-        alEffectf(effect, AL_REVERB_AIR_ABSORPTION_GAINHF, reverb->flAirAbsorptionGainHF);
+-        alEffectf(effect, AL_REVERB_ROOM_ROLLOFF_FACTOR, reverb->flRoomRolloffFactor);
+-        alEffecti(effect, AL_REVERB_DECAY_HFLIMIT, reverb->iDecayHFLimit);
++        p_alEffectf(effect, AL_REVERB_DENSITY, reverb->flDensity);
++        p_alEffectf(effect, AL_REVERB_DIFFUSION, reverb->flDiffusion);
++        p_alEffectf(effect, AL_REVERB_GAIN, reverb->flGain);
++        p_alEffectf(effect, AL_REVERB_GAINHF, reverb->flGainHF);
++        p_alEffectf(effect, AL_REVERB_DECAY_TIME, reverb->flDecayTime);
++        p_alEffectf(effect, AL_REVERB_DECAY_HFRATIO, reverb->flDecayHFRatio);
++        p_alEffectf(effect, AL_REVERB_REFLECTIONS_GAIN, reverb->flReflectionsGain);
++        p_alEffectf(effect, AL_REVERB_REFLECTIONS_DELAY, reverb->flReflectionsDelay);
++        p_alEffectf(effect, AL_REVERB_LATE_REVERB_GAIN, reverb->flLateReverbGain);
++        p_alEffectf(effect, AL_REVERB_LATE_REVERB_DELAY, reverb->flLateReverbDelay);
++        p_alEffectf(effect, AL_REVERB_AIR_ABSORPTION_GAINHF, reverb->flAirAbsorptionGainHF);
++        p_alEffectf(effect, AL_REVERB_ROOM_ROLLOFF_FACTOR, reverb->flRoomRolloffFactor);
++        p_alEffecti(effect, AL_REVERB_DECAY_HFLIMIT, reverb->iDecayHFLimit);
+     }
+ 
+     /* Check if an error occured, and clean up if so. */
+@@ -133,8 +136,8 @@
+     if(err != AL_NO_ERROR)
+     {
+         fprintf(stderr, "OpenAL error: %s\n", alGetString(err));
+-        if(alIsEffect(effect))
+-            alDeleteEffects(1, &effect);
++        if(p_alIsEffect(effect))
++            p_alDeleteEffects(1, &effect);
+         return 0;
+     }
+ 
+@@ -250,7 +253,7 @@
+     }
+ 
+     /* Define a macro to help load the function pointers. */
+-#define LOAD_PROC(x)  ((x) = alGetProcAddress(#x))
++#define LOAD_PROC(x)  ((p_##x) = alGetProcAddress(#x))
+     LOAD_PROC(alGenEffects);
+     LOAD_PROC(alDeleteEffects);
+     LOAD_PROC(alIsEffect);
+@@ -301,13 +304,13 @@
+     /* Create the effect slot object. This is what "plays" an effect on sources
+      * that connect to it. */
+     slot = 0;
+-    alGenAuxiliaryEffectSlots(1, &slot);
++    p_alGenAuxiliaryEffectSlots(1, &slot);
+ 
+     /* Tell the effect slot to use the loaded effect object. Note that the this
+      * effectively copies the effect properties. You can modify or delete the
+      * effect object afterward without affecting the effect slot.
+      */
+-    alAuxiliaryEffectSloti(slot, AL_EFFECTSLOT_EFFECT, effect);
++    p_alAuxiliaryEffectSloti(slot, AL_EFFECTSLOT_EFFECT, effect);
+     assert(alGetError()==AL_NO_ERROR && "Failed to set effect slot");
+ 
+     /* Create the source to play the sound with. */
+@@ -330,8 +333,8 @@
+ 
+     /* All done. Delete resources, and close down SDL_sound and OpenAL. */
+     alDeleteSources(1, &source);
+-    alDeleteAuxiliaryEffectSlots(1, &slot);
+-    alDeleteEffects(1, &effect);
++    p_alDeleteAuxiliaryEffectSlots(1, &slot);
++    p_alDeleteEffects(1, &effect);
+     alDeleteBuffers(1, &buffer);
+ 
+     Sound_Quit();
