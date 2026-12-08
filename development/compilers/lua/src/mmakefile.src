@@ -39,8 +39,37 @@ USER_CFLAGS	:= $(NOWARN_FLAGS) -DLUA_COMPAT_ALL
 #MM  contrib-development-lua-luac \
 #MM  includes-copy
 
-#MM contrib-development-lua-lib :
+#MM contrib-development-lua-lib : contrib-development-lua-pkgconfig
 %build_linklib mmake=contrib-development-lua-lib libname=lua files=$(LIBFILES)
+
+# Lua has no pkg-config template of its own - the ones distributions carry are
+# theirs - but consumers ask for it by package name all the same, "lua" being
+# the generic name they fall back to. Its headers are installed in a
+# subdirectory, hence the includedir. Nothing is needed beyond liblua.a: the
+# only symbols it leaves unresolved are libc's, and the maths among them come
+# from libstdc on AROS rather than a separate libm.
+
+# LUA_VERSION_MAJOR, _MINOR and _RELEASE as lua.h defines them.
+LUAVERSION := $(shell $(SED) -n \
+    's/^#define[[:space:]]*LUA_VERSION_\(MAJOR\|MINOR\|RELEASE\)[[:space:]]*"\([^"]*\)".*/\2/p' \
+    $(SRCDIR)/$(CURDIR)/lua.h | paste -sd.)
+
+#MM
+contrib-development-lua-pkgconfig : $(AROS_LIB)/pkgconfig/lua.pc
+
+$(AROS_LIB)/pkgconfig/lua.pc : $(SRCDIR)/$(CURDIR)/lua.h $(SRCDIR)/$(CURDIR)/mmakefile.src
+	@$(ECHO) "Generating pkgconfig/lua.pc ..."
+	%mkdir_q dir=$(AROS_LIB)/pkgconfig
+	@$(ECHO) "prefix=/$(AROS_DIR_DEVELOPER)"                  > $@
+	@$(ECHO) 'exec_prefix=$${prefix}'                        >> $@
+	@$(ECHO) 'libdir=$${exec_prefix}/lib'                    >> $@
+	@$(ECHO) 'includedir=$${prefix}/include/lua'             >> $@
+	@$(ECHO) ""                                              >> $@
+	@$(ECHO) "Name: Lua"                                     >> $@
+	@$(ECHO) "Description: An extensible extension language"  >> $@
+	@$(ECHO) "Version: $(LUAVERSION)"                        >> $@
+	@$(ECHO) 'Libs: -L$${libdir} -llua'                      >> $@
+	@$(ECHO) 'Cflags: -I$${includedir}'                      >> $@
 
 #MM contrib-development-luasiamiga-lib :
 %build_linklib mmake=contrib-development-luasiamiga-lib libname=luasiamiga files=$(SIAMLIBFILES)

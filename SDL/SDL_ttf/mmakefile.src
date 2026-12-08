@@ -11,12 +11,19 @@ include $(SRCDIR)/config/aros-contrib.cfg
 
 FILES:=showfont
 
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+
 USER_INCLUDES := -I$(AROS_CONTRIB_INCLUDES) -I$(AROS_INCLUDES)/SDL
 USER_LDFLAGS := -L$(AROS_CONTRIB_LIB)
 
+# showfont.c converts its sample text with iconv itself, so libiconv is the
+# test program's own dependency rather than SDL_ttf's; it is the SDK's GNU
+# libiconv, which ships no pkg-config file.
+SDL_TTF_TEST_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l SDL_ttf)) iconv
+
 %build_prog mmake=development-SDL_ttf-test progname=sdl_ttf_showfont files=$(FILES) \
-    targetdir=$(AROS_TESTS) uselibs="SDL GL iconv SDL_ttf freetype2"
-    
+    targetdir=$(AROS_TESTS) uselibs="$(SDL_TTF_TEST_LIBS)"
+
 LIBFILES:=SDL_ttf
 NOWARN_FLAGS := $(NOWARN_OVERFLOW) $(NOWARN_UNUSED_VARIABLE)
 USER_CFLAGS := $(NOWARN_FLAGS)
@@ -26,5 +33,35 @@ USER_CFLAGS := $(NOWARN_FLAGS)
 HEADERS:=SDL_ttf.h
 
 %copy_includes mmake=includes-copy includes=$(HEADERS) path=SDL
+
+# This copy of SDL_ttf predates the release that added a pkg-config template,
+# so the file is written here. libSDL_ttf.a leaves the FreeType entry points
+# and SDL's own unresolved, and nothing else outside libc, so those two are
+# all a static link needs; freetype2 brings png and zlib with it.
+
+# SDL_TTF_MAJOR_VERSION, _MINOR_VERSION and _PATCHLEVEL as SDL_ttf.h defines them.
+SDL_TTF_VERSION := $(shell $(SED) -n \
+    's/^#define[[:space:]]*SDL_TTF_\(MAJOR_VERSION\|MINOR_VERSION\|PATCHLEVEL\)[[:space:]]*\([0-9][0-9]*\).*/\2/p' \
+    $(SRCDIR)/$(CURDIR)/SDL_ttf.h | paste -sd.)
+
+#MM- development-SDL_ttf : development-SDL_ttf-pkgconfig
+#MM
+development-SDL_ttf-pkgconfig : $(AROS_LIB)/pkgconfig/SDL_ttf.pc
+
+$(AROS_LIB)/pkgconfig/SDL_ttf.pc : $(SRCDIR)/$(CURDIR)/SDL_ttf.h $(SRCDIR)/$(CURDIR)/mmakefile.src
+	@$(ECHO) "Generating pkgconfig/SDL_ttf.pc ..."
+	%mkdir_q dir=$(AROS_LIB)/pkgconfig
+	@$(ECHO) "prefix=/$(AROS_DIR_DEVELOPER)"                 > $@
+	@$(ECHO) 'exec_prefix=$${prefix}'                       >> $@
+	@$(ECHO) 'libdir=$${exec_prefix}/lib'                   >> $@
+	@$(ECHO) 'includedir=$${prefix}/include'                >> $@
+	@$(ECHO) ""                                             >> $@
+	@$(ECHO) "Name: SDL_ttf"                                >> $@
+	@$(ECHO) "Description: TrueType font rendering for Simple DirectMedia Layer" >> $@
+	@$(ECHO) "Version: $(SDL_TTF_VERSION)"                  >> $@
+	@$(ECHO) "Requires: sdl"                                >> $@
+	@$(ECHO) "Requires.private: freetype2"                  >> $@
+	@$(ECHO) 'Libs: -L$${libdir} -lSDL_ttf'                 >> $@
+	@$(ECHO) 'Cflags: -I$${includedir}/SDL'                 >> $@
 
 %common
