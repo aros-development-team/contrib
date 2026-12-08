@@ -27,15 +27,14 @@ USER_CPPFLAGS := -DMUI_OBSOLETE -DSTATIC_SSL \
 
 TARGETDIR := $(AROS_CONTRIB)/Scalos/Modules
 
-# libcurl uses C11 atomics.  Targets whose CPU has no native atomic
-# instructions resolve them through libatomic; configure flags those with
-# TARGET_LIBATOMIC.
-ifeq ($(TARGET_LIBATOMIC),yes)
-UPDATER_ATOMIC_LIBS := atomic
-endif
+# libcurl.pc names the SSL and compression chains it was built against, and
+# libatomic with them where the target needs it for curl's C11 atomics, so
+# there is no list here to keep in step with the port.
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+UPDATER_LIBS    = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l libcurl))
 
 %build_prog mmake=contrib-scalos-modules-updater progname=Updater.module \
-    files=$(FILES) targetdir=$(TARGETDIR) uselibs="curl ssl crypto z zstd brotlidec brotlicommon $(UPDATER_ATOMIC_LIBS)"
+    files=$(FILES) targetdir=$(TARGETDIR) uselibs="$(UPDATER_LIBS)"
 
 
 #MM
