@@ -34,12 +34,21 @@ endif
 # AROS the wakeup pipe cannot be made non-blocking (PIPE: has no
 # ACTION_CHANGE_MODE), so every transfer would die as CURLE_OUT_OF_MEMORY.
 #
+# libcurl refers to 17 pthread entry points, which only libpthread defines, so
+# it goes in LIBS: that is what reaches the installed libcurl.pc, and without
+# it a consumer that pulls in one of those members has to know to add it.
+#
+# Offering configure the library also lets its pthread_create test pass, which
+# would switch the resolver over; --disable-threaded-resolver keeps name
+# lookups as they were, so declaring the library changes nothing but the
+# pkg-config file.
+#
 # Without --with-brotli, curl only probes the default places: it finds
 # brotli/decode.h, then tests the library with -lbrotlidec alone, which
 # cannot link because libbrotlidec needs libbrotlicommon. The feature is
 # left enabled with nothing linked. Asking for it explicitly makes curl
 # query pkg-config, which names both libraries.
-CURL_OPTIONS=--disable-shared --without-libpsl --disable-ipv6 --disable-socketpair --with-brotli --with-openssl=$(AROS_DEVELOPER) --libdir=$(AROS_LIB) LIBS="-lmiami -lnet $(CURL_ATOMIC_LIBS)"
+CURL_OPTIONS=--disable-shared --disable-threaded-resolver --without-libpsl --disable-ipv6 --disable-socketpair --with-brotli --with-openssl=$(AROS_DEVELOPER) --libdir=$(AROS_LIB) LIBS="-lmiami -lnet -lpthread $(CURL_ATOMIC_LIBS)"
 
 %fetch_and_build_gnu_development package=curl version=$(CURL_VERSION) \
     patch=yes package_repo="$(REPOSITORIES)" \
