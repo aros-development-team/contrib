@@ -16,12 +16,11 @@ OPUSFILE_VERSION := 0.12
 REPOSITORIES := http://downloads.xiph.org/releases/opus \
  https://ftp.osuosl.org/pub/xiph/releases/opus
 
-# configure looks for Ogg and Opus with pkg-config, which knows nothing of
-# the AROS SDK: DEPS_CFLAGS/DEPS_LIBS answer for it. --disable-http: reading
-# from URLs needs OpenSSL and is not wanted in the SDK library.
+# configure finds Ogg and Opus with pkg-config, which is pointed at the AROS
+# SDK. --disable-http: reading from URLs needs OpenSSL and is not wanted in
+# the SDK library.
 OPUSFILE_OPTIONS := --disable-shared --with-pic=no --disable-http \
-    --disable-examples --disable-doc \
-    DEPS_CFLAGS=-I$(AROS_INCLUDES)/opus DEPS_LIBS=-lopus
+    --disable-examples --disable-doc
 
 %fetch_and_build_gnu_development package=opusfile version=$(OPUSFILE_VERSION) patch=no \
     package_repo="$(REPOSITORIES)" suffixes="tar.gz" nlsflag=no xflag=no \
