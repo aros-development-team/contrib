@@ -40,7 +40,7 @@ CPPFILES := \
 
 TARGETDIR := $(AROS_CONTRIB)/Utilities/Text/VPDF
 USER_INCLUDES := -I$(SRCDIR)/$(CURDIR)/poppler/poppler -I$(SRCDIR)/$(CURDIR)/poppler -I$(SRCDIR)/$(CURDIR)/system \
-    -I$(SRCDIR)/$(CURDIR)/aros/include -I$(AROS_INCLUDES)/cairo -idirafter $(SRCDIR)/$(CURDIR)/include 
+    -I$(SRCDIR)/$(CURDIR)/aros/include $(shell $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config --cflags-only-I cairo) -idirafter $(SRCDIR)/$(CURDIR)/include 
 NOWARN_FLAGS := $(NOWARN_UNUSED_VARIABLE) $(NOWARN_CPP) $(NOWARN_UNUSED_FUNCTION) $(NOWARN_MISSING_BRACES) $(NOWARN_UNINITIALIZED) $(NOWARN_WRITE_STRINGS) $(NOWARN_SIGN_COMPARE)
 USER_CFLAGS := $(NOWARN_FLAGS)
 OPTIMIZATION_CFLAGS := -O0
@@ -48,8 +48,16 @@ USER_CPPFLAGS := -D__LOCALE_STDLIBBASE__ -D__TIMER_STDLIBBASE__ -DMUI_OBSOLETE
 USER_CXXFLAGS := $(NOWARN_FLAGS) -frtti $(CFLAGS_PERMISSIVE) $(CFLAGS_EXCEPTIONS) -fcheck-new
 USER_LDFLAGS := -L$(TARGETDIR)/libs -L$(AROS_CONTRIB_LIB) -static-libstdc++
 
+# cairo.pc names pixman, fontconfig, freetype2, libxml2 and zlib, and it adds
+# the libpng that this list left out although goo/PNGWriter.cc is built and
+# calls it. The port's own link libraries go first, having no pkg-config file;
+# rexxsyslib, libiconv and pthread have none either.
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+VPDF_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l cairo libjpeg))
+
 %build_prog mmake=contrib-vpdf progname=VPDF files=$(CFILES) cxxfiles=$(CPPFILES) \
-    targetdir=$(TARGETDIR) uselibs="rexxsyslib muiclasses poppler fofi goo poppler-splash cairo pixman fontconfig freetype2 iconv xml2 jpeg z pthread"
+    targetdir=$(TARGETDIR) \
+    uselibs="rexxsyslib muiclasses poppler fofi goo poppler-splash $(VPDF_LIBS) iconv pthread"
 
 
 %copy_dir_recursive mmake=contrib-vpdf-test src=test dst=$(TARGETDIR)/test
