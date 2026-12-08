@@ -51,14 +51,47 @@ VAINCLUDES := va.h va_backend.h va_backend_prot.h va_backend_vpp.h va_compat.h \
 
 %copy_includes mmake=contrib-libva-aros-includes-copy path=va dir=include includes="va_aros.h"
 
+# Upstream's template, which the meson build it belongs to would have filled
+# in. libva.a has the aros driver compiled in, so there is no driver directory
+# to name; what it does leave unresolved is surfacetrack, which keeps the
+# decode surfaces, and pthread. Neither has a pkg-config file of its own.
+
+#MM- contrib-libva-linklib : contrib-libva-pkgconfig
+#MM contrib-libva-pkgconfig : contrib-libva-fetch
+#MM
+contrib-libva-pkgconfig : $(AROS_LIB)/pkgconfig/libva.pc
+
+$(AROS_LIB)/pkgconfig/libva.pc : $(VASRCDIR)/pkgconfig/libva.pc.in \
+                                 $(VASRCDIR)/va/va_version.h \
+                                 $(SRCDIR)/$(CURDIR)/mmakefile.src
+	$(Q)$(ECHO) "Generating pkgconfig/libva.pc ..."
+	%mkdir_q dir=$(AROS_LIB)/pkgconfig
+	$(Q)vaapiver=`$(SED) -n 's|^.*VA_VERSION_S[[:space:]]*"\([^"]*\)".*|\1|p' \
+	        $(VASRCDIR)/va/va_version.h` ; \
+	$(SED) \
+		-e 's#@prefix@#/$(AROS_DIR_DEVELOPER)#g' \
+		-e 's#@exec_prefix@#$${prefix}#g' \
+		-e 's#@libdir@#$${exec_prefix}/lib#g' \
+		-e 's#@includedir@#$${prefix}/include#g' \
+		-e 's#@LIBVA_DRIVERS_PATH@##g' \
+		-e 's#@LIBVA_VERSION@#$(VAVERSION)#g' \
+		-e "s#@VA_API_VERSION@#$$vaapiver#g" \
+		$< > $@
+	$(Q)$(ECHO) 'Libs.private: -lsurfacetrack -lpthread' >> $@
+
 #MM- contrib-libva : contrib-libva-vainfo
 #MM contrib-libva-vainfo : contrib-libva-linklib
 
 USER_INCLUDES   := -I$(AROS_CONTRIB_INCLUDES)
 
+# The library this program reports on is the one built here, so it asks the
+# pkg-config file written above rather than restating its contents.
+VAINFO_LIBS = $(patsubst -l%,%,$(shell \
+    $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config --libs-only-l libva))
+
 %build_prog mmake=contrib-libva-vainfo progname=vainfo \
     files="vainfo/vainfo" targetdir=$(AROS_CONTRIB)/MultiMedia/Video \
-    uselibs="va surfacetrack pthread"
+    uselibs="$(VAINFO_LIBS)"
 
 # vadecode: FFmpeg + VA-API decode check (per-frame checksums); needs the
 # FFmpeg port, so it is not part of contrib-libva
@@ -66,8 +99,15 @@ USER_INCLUDES   := -I$(AROS_CONTRIB_INCLUDES)
 
 USER_LDFLAGS := -L$(AROS_CONTRIB_LIB)
 
+# FFmpeg's own pkg-config files name the acceleration and compression
+# libraries they were built against, libva.pc names what libva.a needs, and
+# the query brings both chains in.
+VADECODE_LIBS = $(patsubst -l%,%,$(shell \
+    $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config --libs-only-l \
+        libavformat libavcodec libswresample libavutil libva))
+
 %build_prog mmake=contrib-libva-vadecode progname=vadecode \
     files="vadecode/vadecode" targetdir=$(AROS_CONTRIB)/MultiMedia/Video \
-    uselibs="avformat avcodec swresample swscale avutil va surfacetrack pthread net z bz2 lzma iconv"
+    uselibs="$(VADECODE_LIBS)"
 
 %common
