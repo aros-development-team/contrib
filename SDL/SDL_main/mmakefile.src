@@ -228,10 +228,11 @@ SDL_main-aros-includes : setup-gendir $(STAMPFILE)
 
 %rule_copy_diff_multi files=$(INCLUDEFILES) srcdir=$(ARCHSRCDIR)/include targetdir=$(SDLINCDIR) stampfile=$(STAMPFILE)
 
-#MM
+#MM SDL-aros-config : contrib-sdl-sdl-main-fetch
 SDL-aros-config : \
     $(TOOLDIR)/$(AROS_TARGET_CPU)-$(AROS_TARGET_ARCH)$(AROS_TARGET_SUFFIX)-aros-sdl-config \
-    $(AROS_DEVELOPER)/bin/sdl-config
+    $(AROS_DEVELOPER)/bin/sdl-config \
+    $(AROS_LIB)/pkgconfig/sdl.pc
 
 $(TOOLDIR)/$(AROS_TARGET_CPU)-$(AROS_TARGET_ARCH)$(AROS_TARGET_SUFFIX)-aros-sdl-config: $(ARCHSRCDIR)/aros/sdl-config
 	@$(SED) 's,prefix=/$(AROS_DIR_DEVELOPER),prefix=$(AROS_DEVELOPER),g' $< > $@
@@ -242,6 +243,27 @@ $(AROS_DEVELOPER)/bin/sdl-config: $(ARCHSRCDIR)/aros/sdl-config
 	%mkdir_q dir=$(AROS_DEVELOPER)/bin
 	@$(CP) $< $@
 	@$(CHMOD) a+x $@
+
+$(AROS_LIB)/pkgconfig:
+	%mkdir_q dir=$@
+
+# SDL_gfx, SDL_image, SDL_mixer and SDL_net all declare "Requires: sdl",
+# so without this their own .pc files cannot be resolved. The values
+# mirror the sdl-config installed above: libSDL.a is the link stub for
+# sdl.library, so -lSDL alone is what a consumer needs.
+$(AROS_LIB)/pkgconfig/sdl.pc: $(ARCHSRCDIR)/sdl.pc.in | $(AROS_LIB)/pkgconfig
+	$(Q)$(ECHO) Generating pkgconfig/sdl.pc ...
+	$(Q)$(SED) \
+		-e 's#@prefix@#/$(AROS_DIR_DEVELOPER)#g' \
+		-e 's#@exec_prefix@#$${prefix}#g' \
+		-e 's#@libdir@#$${exec_prefix}/lib#g' \
+		-e 's#@includedir@#$${prefix}/include#g' \
+		-e 's#@SDL_VERSION@#$(ARCHVER)#g' \
+		-e 's#@SDL_RLD_FLAGS@##g' \
+		-e 's#@SDL_LIBS@#-lSDL#g' \
+		-e 's#@SDL_STATIC_LIBS@##g' \
+		-e 's#@SDL_CFLAGS@#-D_GNU_SOURCE=1#g' \
+		$< > $@
 
 DATAFILES := \
     icon.bmp \
