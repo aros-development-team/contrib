@@ -1,0 +1,31 @@
+diff -ruN SDL_sound-1.0.3/config.sub SDL_sound-1.0.3.aros/config.sub
+--- SDL_sound-1.0.3/config.sub
++++ SDL_sound-1.0.3.aros/config.sub
+@@ -275,6 +275,7 @@
+ 	| or32 \
+ 	| pdp10 | pdp11 | pj | pjl \
+ 	| powerpc | powerpc64 | powerpc64le | powerpcle | ppcbe \
++	| riscv | riscv32 | riscv32be | riscv64 | riscv64be \
+ 	| pyramid \
+ 	| score \
+ 	| sh | sh[1234] | sh[24]a | sh[23]e | sh[34]eb | sheb | shbe | shle | sh[1234]le | sh3ele \
+@@ -356,6 +357,7 @@
+ 	| orion-* \
+ 	| pdp10-* | pdp11-* | pj-* | pjl-* | pn-* | power-* \
+ 	| powerpc-* | powerpc64-* | powerpc64le-* | powerpcle-* | ppcbe-* \
++	| riscv-* | riscv32-* | riscv32be-* | riscv64-* | riscv64be-* \
+ 	| pyramid-* \
+ 	| romp-* | rs6000-* \
+ 	| sh-* | sh[1234]-* | sh[24]a-* | sh[23]e-* | sh[34]eb-* | sheb-* | shbe-* \
+diff -ruN SDL_sound-1.0.3/decoders/mikmod.c SDL_sound-1.0.3.aros/decoders/mikmod.c
+--- SDL_sound-1.0.3/decoders/mikmod.c
++++ SDL_sound-1.0.3.aros/decoders/mikmod.c
+@@ -139,7 +139,7 @@
+ } /* _mm_RWopsReader_get */
+ 
+ 
+-static BOOL _mm_RWopsReader_seek(MREADER *reader, long offset, int whence)
++static int _mm_RWopsReader_seek(MREADER *reader, long offset, int whence)
+ {
+     MRWOPSREADER *rwops_reader = (MRWOPSREADER *) reader;
+     Sound_Sample *sample = rwops_reader->sample;

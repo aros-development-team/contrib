@@ -15,6 +15,50 @@ REPOSITORIES := http://icculus.org/SDL_sound/downloads \
 USER_INCLUDES := -I$(AROS_CONTRIB_INCLUDES)
 USER_LDFLAGS := -L$(AROS_CONTRIB_LIB)
 
-%fetch_and_build_gnu_development package=SDL_sound version=1.0.3 patch=no \
+# The bundled config.sub predates riscv64, so configure rejects the host
+# triplet outright; the patch adds the riscv cpu names to its two lists. It
+# also brings the mod decoder's reader callback into line with the libmikmod
+# in the SDK, whose MREADER.Seek returns int.
+#
+# --disable-physfs: only the playsound example uses it, and its header wants
+# a PhysicsFS that is not in the SDK.
+%fetch_and_build_gnu_development package=SDL_sound version=1.0.3 patch=yes \
     suffixes="tar.gz" package_repo="$(REPOSITORIES)" \
-    extraoptions="--disable-midi libdir=$(AROS_LIB)"
+    extraoptions="--disable-midi --disable-physfs libdir=$(AROS_LIB)"
+
+#
+#  pkg-config
+#
+#  This release ships no template. libSDL_sound.a has the decoders compiled in
+#  and leaves their entry points unresolved, so a static link needs them too:
+#  12 MikMod and Player names, 11 ogg and 10 speex. The vorbis, FLAC and
+#  modplug decoders are not built here and none of their names appears, so
+#  they are not listed. SDL is in Requires rather than Requires.private
+#  because SDL_sound.h includes SDL.h.
+
+#MM- development-SDL_sound : development-SDL_sound-pkgconfig
+#MM development-SDL_sound-pkgconfig : SDL-aros-lib
+#MM
+development-SDL_sound-pkgconfig : $(AROS_LIB)/pkgconfig/SDL_sound.pc
+
+# SOUND_VER_MAJOR, _MINOR and _PATCH as SDL_sound.h defines them.
+SDL_SOUND_VERSION = $(shell $(SED) -n \
+    's/^#define[[:space:]]*SOUND_VER_\(MAJOR\|MINOR\|PATCH\)[[:space:]]*\([0-9][0-9]*\).*/\2/p' \
+    $(AROS_INCLUDES)/SDL/SDL_sound.h | paste -sd.)
+
+$(AROS_LIB)/pkgconfig/SDL_sound.pc : $(AROS_INCLUDES)/SDL/SDL_sound.h \
+                                     $(SRCDIR)/$(CURDIR)/mmakefile.src
+	@$(ECHO) "Generating pkgconfig/SDL_sound.pc ..."
+	%mkdir_q dir=$(AROS_LIB)/pkgconfig
+	@$(ECHO) "prefix=/$(AROS_DIR_DEVELOPER)"                 > $@
+	@$(ECHO) 'exec_prefix=$${prefix}'                       >> $@
+	@$(ECHO) 'libdir=$${exec_prefix}/lib'                   >> $@
+	@$(ECHO) 'includedir=$${prefix}/include'                >> $@
+	@$(ECHO) ""                                             >> $@
+	@$(ECHO) "Name: SDL_sound"                              >> $@
+	@$(ECHO) "Description: An abstract soundfile decoder for Simple DirectMedia Layer" >> $@
+	@$(ECHO) "Version: $(SDL_SOUND_VERSION)"                >> $@
+	@$(ECHO) "Requires: sdl"                                >> $@
+	@$(ECHO) "Requires.private: libmikmod ogg speex"        >> $@
+	@$(ECHO) 'Libs: -L$${libdir} -lSDL_sound'               >> $@
+	@$(ECHO) 'Cflags: -I$${includedir}/SDL'                 >> $@
