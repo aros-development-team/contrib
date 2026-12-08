@@ -9,7 +9,10 @@ HEADERS := error.h
 
 NOWARN_FLAGS := $(NOWARN_IMPLICIT_FUNCTION_DECL)
 USER_CFLAGS	:= $(NOWARN_FLAGS)
-USER_INCLUDES := -I$(AROS_DEVELOPER)/include/lua -I$(AROS_DEVELOPER)/include/libxml2
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# The library refers to 34 lua and 50 libxml2 entry points and to nothing else
+# outside the port, so the two packages describe it completely.
+USER_INCLUDES := $(shell $(AROS_PKGCONFIG) --cflags-only-I lua libxml-2.0)
 
 #MM- contrib-development-luaxmlreader-lib : development-libxml2
 

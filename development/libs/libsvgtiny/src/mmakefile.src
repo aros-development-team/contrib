@@ -10,7 +10,11 @@ include $(SRCDIR)/config/aros-contrib.cfg
 
 FILES=svgtiny svgtiny_list svgtiny_gradient src_colors
 
-USER_INCLUDES := -I$(SRCDIR)/$(CURDIR)/../include -I$(AROS_INCLUDES)/libxml2
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# The first is the library's own header directory; libxml2 is the one external
+# dependency, the sources using xmlReadMemory, xmlGetProp and their like.
+USER_INCLUDES := -I$(SRCDIR)/$(CURDIR)/../include \
+                 $(shell $(AROS_PKGCONFIG) --cflags-only-I libxml-2.0)
 
 %build_linklib mmake=linklibs-svgtiny libname=svgtiny \
                files=$(FILES)
