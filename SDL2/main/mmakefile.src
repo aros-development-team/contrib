@@ -238,7 +238,7 @@ $(AROS_LIB)/pkgconfig:
 $(AROS_LIB)/pkgconfig/sdl2.pc: $(ARCHSRCDIR)/sdl2.pc.in | $(AROS_LIB)/pkgconfig
 	$(Q)$(ECHO) Generating pkgconfig/sdl2.pc ...
 	$(Q)$(SED) \
-		-e 's#@prefix@#/PROGDIR#g' \
+		-e 's#@prefix@#/$(AROS_DIR_DEVELOPER)#g' \
 		-e 's#@exec_prefix@#$${prefix}#g' \
 		-e 's#@libdir@#$${exec_prefix}/lib#g' \
 		-e 's#@includedir@#$${prefix}/include#g' \
