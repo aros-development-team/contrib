@@ -49,9 +49,15 @@ PPMTOILBMFILES := \
     $(DIR)/lib/libppmfloyd \
     $(COMMON_FILES)
 
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# pngtopnm's objects refer to 28 png_* entry points and to no zlib symbol of
+# their own, so libpng.pc is all that has to be asked; the -lz it names comes
+# with it. ppmtoilbm needs neither, hence no list of its own.
+NETPBM_PNG_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l libpng))
+
 %build_prog mmake=contrib-gfx-netpbm-pngtopnm progname=pngtopnm \
     files=$(PNGTOPNMFILES) targetdir=$(TARGETDIR) \
-    uselibs="png z"
+    uselibs="$(NETPBM_PNG_LIBS)"
 
 %build_prog mmake=contrib-gfx-netpbm-ppmtoilbm progname=ppmtoilbm \
     files=$(PPMTOILBMFILES) targetdir=$(TARGETDIR)

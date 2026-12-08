@@ -86,9 +86,14 @@ NOWARN_FLAGS := \
 
 USER_CFLAGS := $(NOWARN_FLAGS)
 
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# 40 png_* entry points, read and write; no zlib symbol of povray's own. The
+# maths comes from the C library, libm being empty on AROS.
+POVRAY_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l libpng))
+
 %build_prog mmake=povray \
     progname=povray targetdir=$(EXEDIR) \
-    files=$(FILES) uselibs="png z"
+    files=$(FILES) uselibs="$(POVRAY_LIBS)"
 
 %common
 

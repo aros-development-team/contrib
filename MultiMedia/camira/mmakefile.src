@@ -63,8 +63,12 @@ NOWARN_FLAGS := \
 USER_CFLAGS := $(NOWARN_FLAGS)
 USER_CPPFLAGS := -DMUI_OBSOLETE
 
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# JpegFormat.c and PngFormat.c call the two libraries directly.
+CAMIRA_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l libjpeg libpng))
+
 %build_prog mmake=contrib-gfx-camira \
     progname=cAMIra targetdir=$(EXEDIR) files=$(FILES) \
-    uselibs="jpeg png"
+    uselibs="$(CAMIRA_LIBS)"
 
 %common

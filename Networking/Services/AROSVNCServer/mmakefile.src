@@ -37,10 +37,17 @@ FILES := \
     src/ParseFBThread \
     src/thread_compat
 
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# The JPEG, PNG and zlib work is libvncserver's, not this program's: the
+# archive refers to 18 jpeg_*, 11 png_* and 10 zlib entry points. It installs
+# no pkg-config file of its own, and neither MUI nor the AROS socket library
+# has one, so those stay named here.
+AROSVNCSERVER_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l libjpeg libpng zlib))
+
 %build_prog mmake=contrib-networking-services-arosvncserver \
     progname=AROSVNCServer files="$(FILES)" \
     targetdir=$(SERVICEDIR) \
-    uselibs="mui vncserver net pthread jpeg png z m"
+    uselibs="mui vncserver $(AROSVNCSERVER_LIBS) net pthread"
 
 %copy_files_q mmake=contrib-networking-services-arosvncserver-cpy \
     files="Read.Me license AROSVNCServer.info" dst=$(TARGETDIR)

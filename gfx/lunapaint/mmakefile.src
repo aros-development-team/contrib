@@ -43,9 +43,14 @@ FILES := \
 	src/core/canvas2 \
 	src/core/tools
 
+AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
+# 9 png_* and 7 FT_* entry points. MUI has no pkg-config file, so it stays
+# named here.
+LUNAPAINT_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l libpng freetype2))
+
 %build_prog mmake=contrib-gfx-lunapaint progname=Lunapaint \
     files=$(FILES) targetdir=$(TARGETDIR) \
-    uselibs="mui png z freetype2"
+    uselibs="$(LUNAPAINT_LIBS) mui"
 
 
 %build_icons mmake=contrib-gfx-lunapaint-deficon \
