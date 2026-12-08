@@ -21,7 +21,6 @@ endif
 # uncomment to get verbose build output..
 # BUILD_ENV := V=1
 
-FFMPEG_LIBS=-lnet
 FFMPEG_PROGS=--disable-programs
 
 # VideoCore H.264, MPEG-2 and VC-1 decoding (h264_mmal etc.) on the Pi 1-4.
@@ -49,7 +48,6 @@ FFMPEG_OPTIONS := \
         --ar="$(AR_PLAIN)" \
         --ranlib="$(RANLIB)" \
         --nm="$(NM_PLAIN)" \
-        --extra-libs="$(FFMPEG_LIBS)" \
         --enable-static \
         --disable-pic \
         --disable-shared \

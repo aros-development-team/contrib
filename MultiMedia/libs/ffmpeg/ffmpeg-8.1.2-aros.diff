@@ -9,11 +9,12 @@ diff -ruN ffmpeg-8.1.2/configure ffmpeg-8.1.2.aros/configure
      vaapi_drm
      vaapi_x11
      vaapi_win32
-@@ -6041,6 +6042,8 @@
+@@ -6041,6 +6042,9 @@
          SLIB_INSTALL_LINKS=
          SHFLAGS='-shared -Wl,-soname,$(SLIBNAME)'
          ;;
 +    aros)
++        network_extralibs="-lnet"
 +        ;;
      haiku)
          prefix_default="/boot/common"
