@@ -1,0 +1,616 @@
+diff --git a/lib/fpurge.c b/lib/fpurge.c
+index 52a3dce..b90f6b9 100644
+--- a/lib/fpurge.c
++++ b/lib/fpurge.c
+@@ -142,6 +142,8 @@ fpurge (FILE *fp)
+ # elif defined EPLAN9               /* Plan9 */
+   fp->rp = fp->wp = fp->lp = fp->buf;
+   return 0;
++# elif defined __AROS__             /* AROS: no access to the buffers of a FILE */
++  return 0;
+ # else
+ #  error "Please port gnulib fpurge.c to your platform! Look at the definitions of fflush, setvbuf and ungetc on your system, then report this to bug-gnulib."
+ # endif
+diff --git a/lib/freading.c b/lib/freading.c
+index c80d9aa..61eb3af 100644
+--- a/lib/freading.c
++++ b/lib/freading.c
+@@ -68,6 +68,11 @@ freading (FILE *fp)
+   if (fp->state == 0 /* CLOSED */ || fp->state == 4 /* WR */)
+     return 0;
+   return (fp->state == 3 /* RD */ && (fp->bufl == 0 || fp->rp < fp->wp));
++# elif defined __AROS__               /* AROS */
++  /* The FILE layout differs between AROS systems (ABIv1, ABIv11) and its
++     flags do not record the last operation.  Answering "not reading"
++     makes the callers (fflush) use the C library's own function.  */
++  return 0;
+ # else
+ #  error "Please port gnulib freading.c to your platform!"
+ # endif
+diff --git a/lib/getprogname.c b/lib/getprogname.c
+index 392a9a2..2ae03aa 100644
+--- a/lib/getprogname.c
++++ b/lib/getprogname.c
+@@ -55,6 +55,12 @@
+ # include <string.h>
+ #endif
+ 
++#ifdef __AROS__
++# include <proto/dos.h>
++# include <dos/dos.h>
++# include <string.h>
++#endif
++
+ #include "basename-lgpl.h"
+ 
+ #ifndef HAVE_GETPROGNAME  /* not Mac OS X, FreeBSD, NetBSD, OpenBSD >= 5.4, Solaris >= 11, Cygwin, Android API level >= 21 */
+@@ -297,6 +303,11 @@ getprogname (void)
+       close (fd);
+     }
+   return "?";
++# elif defined __AROS__                                        /* AROS */
++  static char progname[256];
++  if (GetProgramName (progname, sizeof (progname)))
++    return progname;
++  return NULL;
+ # else
+ #  error "getprogname module not ported to this OS"
+ # endif
+diff --git a/lib/mktime.c b/lib/mktime.c
+index 7f07abb..5f17990 100644
+--- a/lib/mktime.c
++++ b/lib/mktime.c
+@@ -94,6 +94,9 @@ my_tzset (void)
+   const char *tz = getenv ("TZ");
+   if (tz != NULL && strchr (tz, '/') != NULL)
+     _putenv ("TZ=");
++# elif defined __AROS__
++  /* AROS ABIv11 has no tzset(); the C library takes the time zone from
++     the locale settings of the system, not from TZ.  */
+ # else
+   tzset ();
+ # endif
+diff --git a/lib/pselect.c b/lib/pselect.c
+index 54732e5..325ecb1 100644
+--- a/lib/pselect.c
++++ b/lib/pselect.c
+@@ -25,6 +25,12 @@
+ 
+ #include <errno.h>
+ #include <signal.h>
++#include <stddef.h> /* NULL */
++
++#ifdef __AROS__
++/* select() is a macro of <defines/bsdsocket.h>, which <netdb.h> includes.  */
++# include <netdb.h>
++#endif
+ 
+ /* Examine the size-NFDS file descriptor sets in RFDS, WFDS, and XFDS
+    to see whether some of their descriptors are ready for reading,
+diff --git a/lib/spawni.c b/lib/spawni.c
+index 211394b..0facafc 100644
+--- a/lib/spawni.c
++++ b/lib/spawni.c
+@@ -86,7 +86,19 @@
+ #define SPAWN_ERROR     127
+ 
+ 
+-#if defined _WIN32 && ! defined __CYGWIN__
++#if defined __AROS__
++/* AROS has no fork() or vfork(): a child process cannot be started this way.  */
++
++int
++__spawni (pid_t *pid, const char *file,
++          const posix_spawn_file_actions_t *file_actions,
++          const posix_spawnattr_t *attrp, const char *const argv[],
++          const char *const envp[], int use_path)
++{
++  return ENOSYS;
++}
++
++#elif defined _WIN32 && ! defined __CYGWIN__
+ /* Native Windows API.  */
+ 
+ /* Define to 1 to enable DuplicateHandle optimization.
+diff --git a/lib/unistd.in.h b/lib/unistd.in.h
+index 20b1356..811052b 100644
+--- a/lib/unistd.in.h
++++ b/lib/unistd.in.h
+@@ -1218,6 +1218,12 @@ _GL_WARN_ON_USE (getdomainname, "getdomainname is unportable - "
+ #if @GNULIB_GETDTABLESIZE@
+ /* Return the maximum number of file descriptors in the current process.
+    In POSIX, this is same as sysconf (_SC_OPEN_MAX).  */
++# if defined __AROS__
++/* AROS's <defines/bsdsocket.h> (pulled in via <netdb.h>) defines this
++   function as a function-like macro, which clashes with the declaration
++   below.  */
++#  undef getdtablesize
++# endif
+ # if @REPLACE_GETDTABLESIZE@
+ #  if !(defined __cplusplus && defined GNULIB_NAMESPACE)
+ #   undef getdtablesize
+diff --git a/src/config.h.in b/src/config.h.in
+index e7f13bc..76c848d 100644
+--- a/src/config.h.in
++++ b/src/config.h.in
+@@ -3926,6 +3926,12 @@
+  #ifdef __sgi
+   #undef/**/__ASSERT_H__
+  #endif
++ #ifdef __AROS__
++  /* The <assert.h> of AROS ABIv11 systems defines assert only when it is
++     included for the first time.  */
++  #undef/**/_STDC_ASSERT_H_
++  #undef/**/_POSIXC_ASSERT_H_
++ #endif
+  /* Solaris 11.4 <assert.h> defines static_assert as a macro with 2 arguments.
+     We need it also to be invocable with a single argument.
+     Haiku 2022 <assert.h> does not define static_assert at all.  */
+diff --git a/src/connect.c b/src/connect.c
+index d00482f..9ccc3d4 100644
+--- a/src/connect.c
++++ b/src/connect.c
+@@ -62,6 +62,59 @@ as that of the covered work.  */
+ 
+ #include <stdint.h>
+ 
++#ifdef __AROS__
++# include <sys/ioctl.h>
++/* Sockets are bsdsocket.library descriptors.  posixc read(), write() and
++   close() reach them only on systems that have fd.library; recv(), send()
++   and CloseSocket() work on every AROS system.  */
++# define read(fd, buf, cnt) recv (fd, buf, cnt, 0)
++# define write(fd, buf, cnt) send (fd, buf, cnt, 0)
++# define close(fd) CloseSocket (fd)
++#endif
++
++#ifdef __AROS__
++/* Open bsdsocket.library before main() and tell it where errno is.  The
++   library base is shared with OpenSSL, which declares SocketBase extern.  */
++# include <aros/symbolsets.h>
++# include <proto/exec.h>
++# include <proto/dos.h>
++# include <bsdsocket/socketbasetags.h>
++
++struct Library *SocketBase = NULL;
++
++static int
++aros_open_sockets (void)
++{
++  SocketBase = OpenLibrary ((CONST_STRPTR) "bsdsocket.library", 4);
++  if (!SocketBase)
++    {
++      PutStr ((CONST_STRPTR) "wget: bsdsocket.library is not available; start the network first.\n");
++      return 0;
++    }
++  if (SocketBaseTags (SBTM_SETVAL (SBTC_ERRNOPTR (sizeof (errno))), (IPTR) &errno,
++                      SBTM_SETVAL (SBTC_LOGTAGPTR), (IPTR) "wget",
++                      TAG_DONE))
++    {
++      PutStr ((CONST_STRPTR) "wget: bsdsocket.library refused the errno setting.\n");
++      return 0;
++    }
++  return 1;
++}
++
++static void
++aros_close_sockets (void)
++{
++  if (SocketBase)
++    {
++      CloseLibrary (SocketBase);
++      SocketBase = NULL;
++    }
++}
++
++ADD2INIT (aros_open_sockets, -50)
++ADD2EXIT (aros_close_sockets, -50)
++#endif
++
+ /* Define sockaddr_storage where unavailable (presumably on IPv4-only
+    hosts).  */
+ 
+@@ -222,17 +275,76 @@ struct cwt_context {
+   int result;
+ };
+ 
++#ifndef __AROS__
+ static void
+ connect_with_timeout_callback (void *arg)
+ {
+   struct cwt_context *ctx = (struct cwt_context *)arg;
+   ctx->result = connect (ctx->fd, ctx->addr, ctx->addrlen);
+ }
++#endif
+ 
+ /* Like connect, but specifies a timeout.  If connecting takes longer
+    than TIMEOUT seconds, -1 is returned and errno is set to
+    ETIMEDOUT.  */
+ 
++#ifdef __AROS__
++/* AROS has no alarm() or setitimer() for run_with_timeout(): connect
++   without blocking and wait for the result with select().  */
++
++static int
++connect_with_timeout (int fd, const struct sockaddr *addr, socklen_t addrlen,
++                      double timeout)
++{
++  long nonblock = 1;
++  int result, saved_errno;
++
++  if (timeout <= 0)
++    return connect (fd, (struct sockaddr *) addr, addrlen);
++
++  /* Without non-blocking mode the limit could not be kept: fail instead of
++     blocking in connect().  */
++  if (IoctlSocket (fd, FIONBIO, (char *) &nonblock) != 0)
++    return -1;
++
++  result = connect (fd, (struct sockaddr *) addr, addrlen);
++  if (result == -1 && (errno == EINPROGRESS || errno == EWOULDBLOCK))
++    {
++      result = select_fd (fd, timeout, WAIT_FOR_WRITE);
++      if (result == 0)
++        {
++          errno = ETIMEDOUT;
++          result = -1;
++        }
++      else if (result > 0)
++        {
++          int err = 0;
++          socklen_t len = sizeof (err);
++          result = 0;
++          if (getsockopt (fd, SOL_SOCKET, SO_ERROR, (void *) &err, &len) != 0)
++            result = -1;
++          else if (err != 0)
++            {
++              errno = err;
++              result = -1;
++            }
++        }
++    }
++
++  saved_errno = errno;
++  nonblock = 0;
++  if (IoctlSocket (fd, FIONBIO, (char *) &nonblock) != 0)
++    {
++      /* The caller expects a blocking socket; report the first error.  */
++      if (result == 0)
++        return -1;
++    }
++  errno = saved_errno;
++  return result;
++}
++
++#else /* !__AROS__ */
++
+ static int
+ connect_with_timeout (int fd, const struct sockaddr *addr, socklen_t addrlen,
+                       double timeout)
+@@ -251,6 +363,7 @@ connect_with_timeout (int fd, const struct sockaddr *addr, socklen_t addrlen,
+     errno = ETIMEDOUT;
+   return ctx.result;
+ }
++#endif /* !__AROS__ */
+ 
+ /* Connect via TCP to the specified address and port.
+ 
+diff --git a/src/hsts.c b/src/hsts.c
+index e00bb1b..3e6a883 100644
+--- a/src/hsts.c
++++ b/src/hsts.c
+@@ -49,6 +49,12 @@ as that of the covered work.  */
+ #include <stdio.h>
+ #include <sys/file.h>
+ 
++#ifdef __AROS__
++/* The <sys/file.h> of AROS ABIv11 declares nothing when _POSIX_SOURCE is
++   defined, and its <aros/features.h> defines it.  */
++int flock (int fd, int operation);
++#endif
++
+ struct hsts_store {
+   struct hash_table *table;
+   time_t last_mtime;
+diff --git a/src/init.c b/src/init.c
+index 1c45283..7c3125b 100644
+--- a/src/init.c
++++ b/src/init.c
+@@ -522,6 +522,18 @@ home_dir (void)
+   static char *buf = NULL;
+   static char *home, *ret;
+ 
++#ifdef __AROS__
++  /* AROS has no POSIX home directory, and getpwuid() returns "/home",
++     which posixc resolves to a volume "Home:" and asks for it in a
++     requester.  Without HOME, use the persistent ENV archive, where the
++     earlier AROS and Amiga ports kept their files.  */
++  if (!home)
++    {
++      home = getenv ("HOME");
++      if (!home || !*home)
++        home = "SYS:Prefs/Env-Archive";
++    }
++#else
+   if (!home)
+     {
+       home = getenv ("HOME");
+@@ -560,6 +572,7 @@ home_dir (void)
+ #endif /* WINDOWS */
+         }
+     }
++#endif /* __AROS__ */
+ 
+   ret = home ? xstrdup (home) : NULL;
+   xfree (buf);
+@@ -637,6 +650,16 @@ wgetrc_user_file_name (void)
+ char *
+ wgetrc_file_name (void)
+ {
++#ifdef __AROS__
++  /* The WGETRC variable as elsewhere; otherwise ENV:wgetcfg, the file the
++     earlier AROS and Amiga ports read.  It is optional.  */
++  char *file = wgetrc_env_file_name ();
++  if (file && *file)
++    return file;
++  if (file_exists_p ("ENV:wgetcfg", NULL))
++    return xstrdup ("ENV:wgetcfg");
++  return NULL;
++#else
+   char *file = wgetrc_env_file_name ();
+   if (file && *file)
+     return file;
+@@ -663,6 +686,7 @@ wgetrc_file_name (void)
+ #endif /* WINDOWS */
+ 
+   return file;
++#endif /* __AROS__ */
+ }
+ 
+ /* Return values of parse_line. */
+diff --git a/src/log.c b/src/log.c
+index c0451a2..749c6b5 100644
+--- a/src/log.c
++++ b/src/log.c
+@@ -973,6 +973,11 @@ static void
+ check_redirect_output (void)
+ {
+ #if !defined(WINDOWS) && !defined(__VMS)
++#if defined __AROS__
++  /* AROS has no process groups or job control and posixc's getpgrp() is
++     not implemented; wget always runs in the foreground here.  */
++  return;
++#else
+   /* If it was redirected already to log file by SIGHUP, SIGUSR1 or -o parameter,
+    * it was permanent.
+    * If there was no SIGHUP or SIGUSR1 and shell is interactive
+@@ -992,5 +997,6 @@ check_redirect_output (void)
+           redirect_output (false,NULL);
+         }
+     }
++#endif /* __AROS__ */
+ #endif /* !defined(WINDOWS) && !defined(__VMS) */
+ }
+diff --git a/src/main.c b/src/main.c
+index 6858d2d..e39d042 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -92,6 +92,12 @@ as that of the covered work.  */
+ #endif
+ 
+ #ifndef ENABLE_IRI
++#ifdef __AROS__
++/* A Shell gives a program 40,960 bytes of stack unless Stack raised it.
++   The start-up code runs the program on a stack of at least this size.  */
++unsigned int __stack = 1024 * 1024;
++#endif
++
+ struct iri dummy_iri;
+ #endif
+ 
+@@ -1095,6 +1101,11 @@ prompt_for_password (void)
+ static void
+ run_use_askpass (char *question, char **answer)
+ {
++#ifdef __AROS__
++  /* AROS has no fork()/posix_spawn(), so --use-askpass cannot work.  */
++  fprintf (stderr, _("--use-askpass is not supported on AROS\n"));
++  exit (WGET_EXIT_GENERIC_ERROR);
++#else
+   char tmp[1024];
+   pid_t pid;
+   int status;
+@@ -1159,6 +1170,7 @@ run_use_askpass (char *question, char **answer)
+     bytes = p - tmp;
+ 
+   *answer = xmemdup0 (tmp, bytes);
++#endif /* !__AROS__ */
+ }
+ 
+ /* set the user name and password*/
+diff --git a/src/openssl.c b/src/openssl.c
+index a970875..ad54298 100644
+--- a/src/openssl.c
++++ b/src/openssl.c
+@@ -170,6 +170,10 @@ key_type_to_ssl_type (enum keyfile_type type)
+ /* SSL has been initialized */
+ static int ssl_true_initialized = 0;
+ 
++#if defined __AROS__
++# define AROS_CA_BUNDLE "ENV:SYS/Certificates/ca-bundle.crt"
++#endif
++
+ /* Create an SSL Context and set default paths etc.  Called the first
+    time an HTTP download is attempted.
+ 
+@@ -188,7 +192,14 @@ ssl_init (void)
+ #if OPENSSL_VERSION_NUMBER >= 0x00907000
+   if (ssl_true_initialized == 0)
+     {
+-#if !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
++#if defined __AROS__
++      /* The OpenSSL directory compiled into the AROS libraries is a path
++         of the build (/Developer/etc/ssl or /Development/etc/ssl), which
++         posixc resolves to a volume that an installed system need not
++         have: reading the default configuration would ask for it in a
++         requester.  */
++      OPENSSL_init_ssl (OPENSSL_INIT_NO_LOAD_CONFIG | OPENSSL_INIT_ENGINE_ALL_BUILTIN, NULL);
++#elif !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+       OPENSSL_init_ssl (OPENSSL_INIT_LOAD_CONFIG | OPENSSL_INIT_ENGINE_ALL_BUILTIN, NULL);
+ #else
+       OPENSSL_config (NULL);
+@@ -226,7 +237,8 @@ ssl_init (void)
+       break;
+ 
+     case secure_protocol_sslv3:
+-#ifndef OPENSSL_NO_SSL3_METHOD
++/* OpenSSL 4.0 removed SSLv3 and its method functions.  */
++#if !defined OPENSSL_NO_SSL3_METHOD && OPENSSL_VERSION_NUMBER < 0x40000000L
+       meth = SSLv3_client_method ();
+ #endif
+       break;
+@@ -342,7 +354,17 @@ ssl_init (void)
+       goto error;
+     }
+ 
++#if defined __AROS__
++  /* The default verify paths are below the same build directory (see
++     ssl_init).  The system keeps its CA certificates in
++     ENV:SYS/Certificates/ca-bundle.crt: use that file unless the user
++     named a file or a directory.  */
++  if (!opt.ca_cert && !opt.ca_directory
++      && file_exists_p (AROS_CA_BUNDLE, NULL))
++    SSL_CTX_load_verify_locations (ssl_ctx, AROS_CA_BUNDLE, NULL);
++#else
+   SSL_CTX_set_default_verify_paths (ssl_ctx);
++#endif
+   SSL_CTX_load_verify_locations (ssl_ctx, opt.ca_cert, opt.ca_directory);
+ 
+ #ifdef X509_V_FLAG_PARTIAL_CHAIN
+@@ -542,7 +564,25 @@ openssl_read_peek (int fd, char *buf, int bufsize, void *arg, double timeout, ss
+ 
+ #else /* OPENSSL_RUN_WITHTIMEOUT */
+ 
+-#ifdef F_GETFL
++#if defined __AROS__
++/* Sockets are bsdsocket.library descriptors: posixc fcntl() and ioctl()
++   reach them only on systems with fd.library, IoctlSocket() everywhere.  */
++#include <sys/ioctl.h>
++#include <proto/bsdsocket.h>
++#define NONBLOCK_DECL
++#define FD_SET_NONBLOCKED(_fd) \
++  {\
++    long one = 1;\
++    if (IoctlSocket (_fd, FIONBIO, (char *) &one) < 0)\
++      return -1;\
++  }
++#define FD_SET_BLOCKED(_fd)  \
++  {\
++    long zero = 0;\
++    if (IoctlSocket (_fd, FIONBIO, (char *) &zero) < 0)\
++      return -1;\
++  }
++#elif defined F_GETFL
+ #define NONBLOCK_DECL int flags = 0;
+ #define FD_SET_NONBLOCKED(_fd) \
+   flags = fcntl (_fd, F_GETFL, 0); \
+@@ -762,7 +802,11 @@ openssl_close (int fd, void *arg)
+   xfree (ctx->last_error);
+   xfree (ctx);
+ 
++#if defined __AROS__
++  CloseSocket (fd);
++#else
+   close (fd);
++#endif
+ 
+   DEBUGP (("Closed %d/SSL 0x%0*lx\n", fd, PTR_FORMAT (conn)));
+ }
+diff --git a/src/utils.c b/src/utils.c
+index 2511a25..c8f0008 100644
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -76,7 +76,9 @@ as that of the covered work.  */
+ # endif
+ #endif
+ 
+-#if defined HAVE_SIGSETJMP || defined HAVE_SIGBLOCK
++#if (defined HAVE_SIGSETJMP || defined HAVE_SIGBLOCK) && !defined __AROS__
++/* AROS's posixc provides sigsetjmp/siglongjmp but no alarm() or
++   setitimer(), so the signal-based timeout machinery cannot work.  */
+ # define USE_SIGNAL_TIMEOUT
+ #endif
+ 
+@@ -463,6 +465,18 @@ fork_to_background (void)
+   return false;
+ }
+ 
++#elif defined __AROS__
++
++bool
++fork_to_background (void)
++{
++  /* AROS has no fork(), so we cannot really go into the background.
++     Just keep running in the foreground.  */
++  logprintf (LOG_NOTQUIET,
++	     _("Background mode is not supported on AROS; running in the foreground.\n"));
++  return false;
++}
++
+ #else /* def __VMS */
+ 
+ #if !defined(WINDOWS) && !defined(MSDOS)
+@@ -573,10 +587,18 @@ file_exists_p (const char *filename, file_stats_t *fstats)
+     return ret >= 0;
+ #else
+   errno = 0;
++#if defined __AROS__
++  /* AROS's uid mapping (getuid() vs. st_uid) does not match for ordinary
++     files, so the readability check below would wrongly report existing
++     files as non-existent.  Just check for existence like old wget did.  */
++  if (stat (filename, &buf) == 0 && S_ISREG(buf.st_mode))
++#else
+   if (stat (filename, &buf) == 0 && S_ISREG(buf.st_mode) &&
+               (((S_IRUSR & buf.st_mode) && (getuid() == buf.st_uid))  ||
+                ((S_IRGRP & buf.st_mode) && group_member(buf.st_gid))  ||
+-                (S_IROTH & buf.st_mode))) {
++                (S_IROTH & buf.st_mode)))
++#endif
++  {
+     if (fstats != NULL)
+     {
+       fstats->access_err = 0;
+diff --git a/src/wget.h b/src/wget.h
+index 47fcb6d..9eed48f 100644
+--- a/src/wget.h
++++ b/src/wget.h
+@@ -42,6 +42,29 @@ as that of the covered work.  */
+ # define WINDOWS
+ #endif
+ 
++#if defined __AROS__
++/* No system-wide wgetrc: the directory configure records is a path of the
++   build machine, not of the AROS system.  */
++# undef SYSTEM_WGETRC
++/* AROS's posixc does not define _PC_NAME_MAX (pathconf() returns -1 for
++   it anyway, so get_max_length() harmlessly gives up on filename
++   shortening).  */
++# ifndef _PC_NAME_MAX
++#  define _PC_NAME_MAX 9
++# endif
++/* SYSTEM_WGETRC is a path below the configured prefix, which posixc
++   resolves to a volume of that name and asks for in a requester.  AROS
++   reads ENV:wgetcfg instead (see init.c).  */
++# undef SYSTEM_WGETRC
++/* AROS's <sys/socket.h> does not provide this IPv6 macro.  */
++# ifdef ENABLE_IPV6
++#  ifndef IN6_ARE_ADDR_EQUAL
++#   define IN6_ARE_ADDR_EQUAL(a,b) \
++      (memcmp ((a), (b), sizeof (struct in6_addr)) == 0)
++#  endif
++# endif
++#endif
++
+ /* Include these, so random files need not include them.  */
+ #include "sysdep.h"
+ 

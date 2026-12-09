@@ -1,13 +1,31 @@
-GNU Wget is a free software package for retrieving files using HTTP, HTTPS and FTP,
-the most widely-used Internet protocols. It is a non-interactive commandline tool,
-so it may easily be called from scripts, cron jobs, terminals without X-Windows support, etc.
+GNU Wget for AROS
 
-The AROS port is based on an CVS snapshot (2007-02-15) of Diego Cassoran's AMIGA port
-http://amiga.cvs.sourceforge.net/amiga/wget/
+GNU Wget downloads files over HTTP, HTTPS and FTP from the Shell: single
+files, whole directory trees (-r), with resuming (-c) and time-stamping
+(-N). This is GNU Wget 1.25.0; the sources are the GNU release with
+wget-1.25.0-aros.diff applied. The AROS changes start from retrofaza's port
+of Wget 1.20.3. Wget is free software under the GNU General Public License
+version 3 or later, see COPYING.
 
-When you start wget the first time it will complain that it misses the file env:wgetcfg.
-You can either create an empty file (echo "" >env:config) or better copy the file sample.wgetrc
-(copy sample.wgetrc env:wgetcfg and copy sample.wgetrc envarc:wgetcfg).
+Type "wget --help" for the options; doc/wget.info is the manual.
 
-Type wget --help for a short help. The file wget.info contains documentation.
+On AROS:
 
+- Settings are read from the file named by the WGETRC variable, otherwise
+  from ENV:wgetcfg when it exists. The file is optional; a sample is
+  installed as ENVARC:wgetcfg (doc/sample.wgetrc). There is no system-wide
+  wgetrc.
+- The home directory is HOME when set, otherwise SYS:Prefs/Env-Archive.
+  Wget keeps .wget-hsts there and reads .netrc from there.
+- HTTPS servers are verified against the system's certificates in
+  ENV:SYS/Certificates/ca-bundle.crt, unless --ca-certificate or
+  --ca-directory names something else.
+- --timeout and --connect-timeout limit the connection attempt, and
+  --read-timeout limits waiting for data. A name lookup that does not
+  return is not interrupted: --dns-timeout has no effect.
+- File names are AROS paths (wget -O RAM:index.html ...). In a Shell, quote
+  arguments that contain *, ? or #.
+- No background mode (-b continues in the foreground) and no
+  --use-askpass.
+- Built without IPv6, international domain names (IRI), NTLM, Metalink and
+  translations.
