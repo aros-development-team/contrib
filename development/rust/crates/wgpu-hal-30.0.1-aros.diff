@@ -996,7 +996,7 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
 +            // AROS links the entry points (no dynamic loader), so they are
 +            // already present and nothing can fail here.
 +            #[cfg(target_os = "aros")]
-+            let loaded = Ok::<ash::Entry, ash::LoadingError>(ash::Entry::linked());
++            let loaded = Ok::<ash::Entry, core::convert::Infallible>(ash::Entry::linked());
 +            #[cfg(not(any(target_env = "ohos", target_os = "aros")))]
              let loaded = ash::Entry::load();
              loaded
