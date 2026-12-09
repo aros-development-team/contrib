@@ -1146,25 +1146,39 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
 diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git -x '*.orig' -x '*.rej' rustix-1.1.5.orig/src/backend/libc/net/addr.rs rustix-1.1.5/src/backend/libc/net/addr.rs
 --- rustix-1.1.5.orig/src/backend/libc/net/addr.rs	2006-07-24 02:21:28.000000000 +0100
 +++ rustix-1.1.5/src/backend/libc/net/addr.rs	2026-11-15 14:23:52.064035481 +0000
-@@ -112,7 +112,7 @@
+@@ -110,19 +110,21 @@
+                 target_os = "horizon",
+                 target_os = "nto",
                  target_os = "hurd",
++                target_os = "aros",
              ))]
              sun_len: 0,
--            #[cfg(target_os = "vita")]
-+            #[cfg(any(target_os = "aros", target_os = "vita"))]
+             #[cfg(target_os = "vita")]
              ss_len: 0,
              sun_family: c::AF_UNIX as _,
-             #[cfg(any(bsd, target_os = "horizon", target_os = "nto"))]
-@@ -352,7 +352,7 @@
+-            #[cfg(any(bsd, target_os = "horizon", target_os = "nto"))]
++            #[cfg(any(bsd, target_os = "aros", target_os = "horizon", target_os = "nto"))]
+             sun_path: [0; 104],
+             #[cfg(not(any(
+                 bsd,
+                 target_os = "aix",
+                 target_os = "haiku",
+                 target_os = "horizon",
+-                target_os = "nto"
++                target_os = "nto",
++                target_os = "aros"
+             )))]
+             sun_path: [0; 108],
+             #[cfg(target_os = "haiku")]
+@@ -350,6 +352,7 @@
+             target_os = "horizon",
+             target_os = "hurd",
              target_os = "nto",
++            target_os = "aros",
          ))]
          sun_len: 0_u8,
--        #[cfg(target_os = "vita")]
-+        #[cfg(any(target_os = "aros", target_os = "vita"))]
-         ss_len: 0,
-         #[cfg(any(
-             bsd,
-@@ -361,7 +361,7 @@
+         #[cfg(target_os = "vita")]
+@@ -361,7 +364,7 @@
              target_os = "haiku",
              target_os = "hurd",
              target_os = "nto",
@@ -1173,7 +1187,7 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
          ))]
          sun_family: 0_u8,
          #[cfg(not(any(
-@@ -371,7 +371,7 @@
+@@ -371,17 +374,18 @@
              target_os = "haiku",
              target_os = "hurd",
              target_os = "nto",
@@ -1181,7 +1195,20 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
 +            any(target_os = "aros", target_os = "vita")
          )))]
          sun_family: 0_u16,
-         #[cfg(any(bsd, target_os = "horizon", target_os = "nto"))]
+-        #[cfg(any(bsd, target_os = "horizon", target_os = "nto"))]
++        #[cfg(any(bsd, target_os = "aros", target_os = "horizon", target_os = "nto"))]
+         sun_path: [0; 104],
+         #[cfg(not(any(
+             bsd,
+             target_os = "aix",
+             target_os = "haiku",
+             target_os = "horizon",
+-            target_os = "nto"
++            target_os = "nto",
++            target_os = "aros"
+         )))]
+         sun_path: [0; 108],
+         #[cfg(target_os = "haiku")]
 diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git -x '*.orig' -x '*.rej' rustix-1.1.5.orig/src/backend/libc/net/ext.rs rustix-1.1.5/src/backend/libc/net/ext.rs
 --- rustix-1.1.5.orig/src/backend/libc/net/ext.rs	2006-07-24 02:21:28.000000000 +0100
 +++ rustix-1.1.5/src/backend/libc/net/ext.rs	2026-11-15 14:23:52.062554881 +0000
@@ -1203,15 +1230,6 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
          ))]
          sin6_len,
          sin6_family,
-@@ -112,7 +112,7 @@
-         sin6_scope_id,
-         #[cfg(solarish)]
-         __sin6_src_id: 0,
--        #[cfg(target_os = "vita")]
-+        #[cfg(any(target_os = "aros", target_os = "vita"))]
-         sin6_vport: 0,
-     }
- }
 diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git -x '*.orig' -x '*.rej' rustix-1.1.5.orig/src/backend/libc/net/mod.rs rustix-1.1.5/src/backend/libc/net/mod.rs
 --- rustix-1.1.5.orig/src/backend/libc/net/mod.rs	2006-07-24 02:21:28.000000000 +0100
 +++ rustix-1.1.5/src/backend/libc/net/mod.rs	2026-11-15 14:23:52.063853481 +0000
@@ -1462,7 +1480,7 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
 diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock -x .git -x '*.orig' -x '*.rej' rustix-1.1.5.orig/src/backend/libc/net/write_sockaddr.rs rustix-1.1.5/src/backend/libc/net/write_sockaddr.rs
 --- rustix-1.1.5.orig/src/backend/libc/net/write_sockaddr.rs	2006-07-24 02:21:28.000000000 +0100
 +++ rustix-1.1.5/src/backend/libc/net/write_sockaddr.rs	2026-11-15 14:23:52.063764981 +0000
-@@ -14,19 +14,19 @@
+@@ -14,7 +14,7 @@
              target_os = "haiku",
              target_os = "hurd",
              target_os = "nto",
@@ -1471,21 +1489,6 @@ diff -ruN -x .cargo-ok -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_
          ))]
          sin_len: core::mem::size_of::<c::sockaddr_in>() as _,
          sin_family: c::AF_INET as _,
-         sin_port: u16::to_be(v4.port()),
-         sin_addr: in_addr_new(u32::from_ne_bytes(v4.ip().octets())),
--        #[cfg(not(any(target_os = "haiku", target_os = "vita")))]
-+        #[cfg(not(any(target_os = "haiku", any(target_os = "aros", target_os = "vita"))))]
-         sin_zero: [0; 8_usize],
-         #[cfg(target_os = "haiku")]
-         sin_zero: [0; 24_usize],
--        #[cfg(target_os = "vita")]
-+        #[cfg(any(target_os = "aros", target_os = "vita"))]
-         sin_zero: [0; 6_usize],
--        #[cfg(target_os = "vita")]
-+        #[cfg(any(target_os = "aros", target_os = "vita"))]
-         sin_vport: 0,
-     }
- }
 @@ -39,7 +39,7 @@
          target_os = "haiku",
          target_os = "hurd",
