@@ -1,4 +1,4 @@
-# Metamake file for wget (AROS)
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
 
 include $(SRCDIR)/config/aros-contrib.cfg
 
@@ -7,19 +7,68 @@ include $(SRCDIR)/config/aros-contrib.cfg
 #MM- contrib-networking-apps-wget : contrib-networking-apps-wget-bin contrib-networking-apps-wget-cpy \
 #MM  contrib-networking-apps-wget-cpy-doc contrib-networking-apps-wget-sample
 
-TARGETDIR := $(AROS_CONTRIB)/Networking/Apps/WGet
+#MM- contrib-networking-apps-wget-bin : includes linklibs workbench-libs-z contrib-openssl
 
-CPYFILES := AUTHORS ChangeLog ChangeLog.Amiga COPYING NEWS README README.AROS TODO
+#MM contrib-networking-apps-wget-cpy : contrib-networking-apps-wget-bin-fetch
+#MM contrib-networking-apps-wget-cpy-doc : contrib-networking-apps-wget-bin-fetch
+#MM contrib-networking-apps-wget-sample : contrib-networking-apps-wget-bin-fetch workbench-prefs-envarc
+
+WGET_VERSION := 1.25.0
+WGET_SRCDIR  := $(PORTSDIR)/wget/wget-$(WGET_VERSION)
+TARGETDIR    := $(AROS_CONTRIB)/Networking/Apps/WGet
+
+# What configure cannot find out when cross-compiling:
+# - strptime() of posixc reads numbers only, HTTP dates need day and month
+#   names, so gnulib's replacement is used;
+# - select() is bsdsocket.library's WaitSelect() through a macro; gnulib's
+#   replacement would test the descriptors with dup2(), which does not
+#   reach sockets;
+# - pthread_sigmask() is in libpthread, which only the LLVM driver links by
+#   default, and <signal.h> does not declare it. Wget is built without
+#   threads and uses gnulib's sigprocmask() based replacement on every
+#   target.
+# OpenSSL and zlib are linked statically from the Developer tree.
+WGET_ENV := \
+    ac_cv_func_strptime=no \
+    ac_cv_func_pthread_sigmask=no \
+    gl_cv_func_select_supports0=yes \
+    gl_cv_func_select_detects_ebadf=yes \
+    gl_cv_func_pselect_detects_ebadf=yes \
+    OPENSSL_CFLAGS=" " OPENSSL_LIBS="-lssl -lcrypto" \
+    ZLIB_CFLAGS=" " ZLIB_LIBS="-lz"
+
+WGET_OPTIONS := \
+    --with-ssl=openssl --with-zlib \
+    --disable-iri --disable-pcre --disable-pcre2 --disable-threads \
+    --disable-opie --disable-ntlm --disable-ipv6 --disable-rpath \
+    --without-libpsl --without-metalink --without-libuuid --without-cares
+
+# AROS paths on the command line (RAM:file), hence no *nix semantics; only
+# the program is installed, the documentation is copied below.
+%fetch_and_build mmake=contrib-networking-apps-wget-bin package=wget version=$(WGET_VERSION) \
+    suffixes="tar.gz" package_repo="gnu://wget https://ftp.gnu.org/gnu/wget" patch=yes \
+    prefix="$(TARGETDIR)" nix=no install_target=install-exec \
+    config_env_extra="$(WGET_ENV)" extraoptions="$(WGET_OPTIONS)" \
+    nlsflag=no xflag=no
+
+CPYFILES := AUTHORS ChangeLog COPYING NEWS README
 DOCFILES := wget.info sample.wgetrc
 
-%copy_files_q mmake=contrib-networking-apps-wget-cpy files=$(CPYFILES) src=. dst=$(TARGETDIR)
+%copy_files_q mmake=contrib-networking-apps-wget-cpy files="$(CPYFILES)" src=$(WGET_SRCDIR) dst=$(TARGETDIR)
 
-%copy_files_q mmake=contrib-networking-apps-wget-cpy-doc files=$(DOCFILES) src=doc dst=$(TARGETDIR)/doc 
+#MM
+contrib-networking-apps-wget-cpy : $(TARGETDIR)/README.AROS
 
+$(TARGETDIR)/README.AROS : $(SRCDIR)/$(CURDIR)/README.AROS
+	@$(CP) $< $@
+
+%copy_files_q mmake=contrib-networking-apps-wget-cpy-doc files="$(DOCFILES)" src=$(WGET_SRCDIR)/doc dst=$(TARGETDIR)/doc
+
+# The sample settings file; wget starts without it.
 #MM
 contrib-networking-apps-wget-sample : $(AROS_ENVARC)/wgetcfg
 
-$(AROS_ENVARC)/wgetcfg : ./doc/sample.wgetrc
-	@$(CP) $^ $@
+$(AROS_ENVARC)/wgetcfg : $(WGET_SRCDIR)/doc/sample.wgetrc
+	@$(CP) $< $@
 
 %common
