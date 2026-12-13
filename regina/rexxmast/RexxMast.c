@@ -76,7 +76,8 @@ int main(int argc, char **argv)
    struct Process *server = CreateNewProcTags(
       NP_Entry, server_process,
       NP_Name, "RexxMaster",
-      NP_StackSize, ((struct Process *)FindTask(NULL))->pr_StackSize);
+      NP_StackSize, ((struct Process *)FindTask(NULL))->pr_StackSize,
+      TAG_DONE);
    if (!server) {
       D(bug("[RexxMast] Failed to spawn RexxMaster server\n"));
       return 20;
