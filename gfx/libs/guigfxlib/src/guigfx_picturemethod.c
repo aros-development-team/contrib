@@ -1600,7 +1600,7 @@ ULONG PIC_MapDrawHandle(PIC *pic, struct DrawHandle *dh,
 
 --------------------------------------------------------------------*/
 
-#ifndef __MORPHOS__
+#if !defined(__MORPHOS__) && !defined(__AROS__)
 ULONG PIC_RenderPalette(PIC *pic, APTR palette, Tag tag1, ...)
 {
 	return PIC_RenderPaletteA(pic, palette, (TAGLIST) &tag1);	

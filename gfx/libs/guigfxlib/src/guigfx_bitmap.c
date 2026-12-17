@@ -415,7 +415,7 @@ ULONG ASM SAVE_DS readhamfunc(	register __a0 struct Hook *hook,
 
 --------------------------------------------------------------------*/
 
-#ifndef __MORPHOS__
+#if !defined(__MORPHOS__) && !defined(__AROS__)
 APTR ReadBitMap(struct BitMap *bm, UWORD displayID, PALETTE palette,
 	int *pixelformat, int *width, int *height,
 	Tag tag1, ...)
