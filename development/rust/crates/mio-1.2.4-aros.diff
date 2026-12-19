@@ -108,8 +108,19 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
          target_os = "visionos",
 diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x target -x Cargo.lock a/src/sys/unix/selector/poll.rs b/src/sys/unix/selector/poll.rs
 --- a/src/sys/unix/selector/poll.rs	2006-07-24 02:21:28.000000000 +0100
-+++ b/src/sys/unix/selector/poll.rs	2026-11-06 02:23:30.257127759 +0000
-@@ -218,12 +218,31 @@
++++ b/src/sys/unix/selector/poll.rs	2026-12-19 18:57:30.204679472 +0000
+@@ -215,15 +215,45 @@
+             if self.notify_waker.woken() {
+                 timeout = Some(Duration::from_secs(0))
+             }
++            // On AROS the waker is a flag, which registering a source
++            // (`modify_fds`) raises and takes back: that also takes back a
++            // `wake()` that came just before. The token `wake()` left is
++            // what counts.
++            #[cfg(target_os = "aros")]
++            if self.pending_wake_token.lock().unwrap().is_some() {
++                timeout = Some(Duration::from_secs(0))
++            }
  
              // Perform the poll.
              trace!("Polling on {:?}", &fds);
@@ -135,13 +146,25 @@ diff -ruN -x .cargo-checksum.json -x Cargo.toml.orig -x .cargo_vcs_info.json -x 
                  return Ok(());
              }
 +            #[cfg(target_os = "aros")]
-+            if num_events == 0 && !self.notify_waker.woken() {
++            if num_events == 0
++                && !self.notify_waker.woken()
++                && self.pending_wake_token.lock().unwrap().is_none()
++            {
 +                return Ok(());
 +            }
  
              let waker_events;
              let notified;
-@@ -515,6 +534,7 @@
+@@ -239,6 +269,8 @@
+             };
+ 
+             let pending_wake_token = self.pending_wake_token.lock().unwrap().take();
++            #[cfg(target_os = "aros")]
++            let notified = notified || pending_wake_token.is_some();
+ 
+             if notified {
+                 self.notify_waker.ack_and_reset();
+@@ -515,6 +547,7 @@
  }
  
  /// Helper function to call poll.
