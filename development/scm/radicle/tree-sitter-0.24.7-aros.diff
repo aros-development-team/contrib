@@ -1,0 +1,15 @@
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' tree-sitter-0.24.7.orig/binding_rust/build.rs tree-sitter-0.24.7/binding_rust/build.rs
+--- tree-sitter-0.24.7.orig/binding_rust/build.rs	2026-12-19 20:44:15.408704822 +0000
++++ tree-sitter-0.24.7/binding_rust/build.rs	2026-12-19 20:44:15.433157623 +0000
+@@ -32,6 +32,11 @@
+         println!("cargo:rerun-if-changed={}", path.to_str().unwrap());
+     }
+ 
++    // The AROS C library declares fdopen() for X/Open sources only.
++    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("aros") {
++        config.define("_XOPEN_SOURCE", "600");
++    }
++
+     config
+         .flag_if_supported("-std=c11")
+         .flag_if_supported("-fvisibility=hidden")

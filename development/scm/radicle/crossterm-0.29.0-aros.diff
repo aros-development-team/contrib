@@ -1,0 +1,611 @@
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/Cargo.toml crossterm-0.29.0/Cargo.toml
+--- crossterm-0.29.0.orig/Cargo.toml	2026-12-19 20:44:14.625571378 +0000
++++ crossterm-0.29.0/Cargo.toml	2026-12-19 20:44:14.691931482 +0000
+@@ -195,21 +195,21 @@
+ version = "1.44"
+ features = ["full"]
+ 
+-[target."cfg(unix)".dependencies.filedescriptor]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.filedescriptor]
+ version = "0.8"
+ optional = true
+ 
+-[target."cfg(unix)".dependencies.libc]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.libc]
+ version = "0.2"
+ optional = true
+ default-features = false
+ 
+-[target."cfg(unix)".dependencies.mio]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.mio]
+ version = "1.0"
+ features = ["os-poll"]
+ optional = true
+ 
+-[target."cfg(unix)".dependencies.rustix]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.rustix]
+ version = "1"
+ features = [
+     "std",
+@@ -218,11 +218,11 @@
+ ]
+ default-features = false
+ 
+-[target."cfg(unix)".dependencies.signal-hook]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.signal-hook]
+ version = "0.3.17"
+ optional = true
+ 
+-[target."cfg(unix)".dependencies.signal-hook-mio]
++[target."cfg(all(unix, not(target_os = \"aros\")))".dependencies.signal-hook-mio]
+ version = "0.2.4"
+ features = ["support-v1_0"]
+ optional = true
+@@ -238,3 +238,12 @@
+     "winerror",
+ ]
+ optional = true
++
++# AROS: an AmigaDOS console through the C library's termios and
++# dos.library's WaitForChar() (see src/terminal/sys/aros.rs).
++[target."cfg(target_os = \"aros\")".dependencies.aros-compat]
++path = "../aros-compat"
++
++[target."cfg(target_os = \"aros\")".dependencies.libc]
++version = "0.2"
++default-features = false
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/command.rs crossterm-0.29.0/src/command.rs
+--- crossterm-0.29.0.orig/src/command.rs	2026-12-19 20:44:14.634025079 +0000
++++ crossterm-0.29.0/src/command.rs	2026-12-19 20:44:14.669874881 +0000
+@@ -268,6 +268,20 @@
+         }
+     }
+ 
++    // The AROS console prints the DEC private mode sequences it does not
++    // know: they are not sent to it, except for the cursor's visibility,
++    // which it has sequences of its own for.
++    #[cfg(target_os = "aros")]
++    {
++        let mut ansi = String::new();
++        command
++            .write_ansi(&mut ansi)
++            .map_err(|fmt::Error| io::Error::new(io::ErrorKind::Other, "write_ansi failed"))?;
++        return io.write_all(aros_console_sequences(&ansi).as_bytes());
++    }
++
++    #[cfg(not(target_os = "aros"))]
++    {
+     let mut adapter = Adapter {
+         inner: io,
+         res: Ok(()),
+@@ -282,6 +296,129 @@
+             ),
+             Err(e) => e,
+         })
++    }
++}
++
++/// The basic colour (0 to 7) nearest to one of the 256 colours.
++#[cfg(target_os = "aros")]
++fn aros_basic_colour(n: u16) -> u16 {
++    match n {
++        0..=7 => n,
++        8..=15 => n - 8,
++        16..=231 => {
++            let c = n - 16;
++            let (r, g, b) = (c / 36, (c / 6) % 6, c % 6);
++            (r >= 3) as u16 | ((g >= 3) as u16) << 1 | ((b >= 3) as u16) << 2
++        }
++        _ => {
++            if n >= 244 {
++                7
++            } else {
++                0
++            }
++        }
++    }
++}
++
++/// The parameters of an SGR sequence with only what the AROS console
++/// implements: the eight basic colours stand in for the bright, the 256 and
++/// the RGB ones. The console would take the parts of `38;5;<n>` for
++/// attributes of their own (8 is "concealed").
++#[cfg(target_os = "aros")]
++fn aros_sgr(params: &str) -> String {
++    let numbers: Vec<u16> = params
++        .split(';')
++        .map(|p| p.parse::<u16>().unwrap_or(0))
++        .collect();
++    let mut out: Vec<u16> = Vec::with_capacity(numbers.len());
++    let mut i = 0;
++
++    while i < numbers.len() {
++        let n = numbers[i];
++        match n {
++            38 | 48 | 58 => {
++                let base = if n == 38 { 30 } else { 40 };
++                let colour = match numbers.get(i + 1) {
++                    Some(5) => {
++                        let c = numbers.get(i + 2).copied().map(aros_basic_colour);
++                        i += 2;
++                        c
++                    }
++                    Some(2) => {
++                        let rgb = (
++                            numbers.get(i + 2).copied().unwrap_or(0),
++                            numbers.get(i + 3).copied().unwrap_or(0),
++                            numbers.get(i + 4).copied().unwrap_or(0),
++                        );
++                        i += 4;
++                        Some(
++                            (rgb.0 >= 128) as u16
++                                | ((rgb.1 >= 128) as u16) << 1
++                                | ((rgb.2 >= 128) as u16) << 2,
++                        )
++                    }
++                    _ => None,
++                };
++                if let (Some(colour), true) = (colour, n != 58) {
++                    out.push(base + colour);
++                }
++            }
++            90..=97 => out.push(n - 60),
++            100..=107 => out.push(n - 60),
++            59 => {}
++            _ => out.push(n),
++        }
++        i += 1;
++    }
++
++    out.iter()
++        .map(|n| n.to_string())
++        .collect::<Vec<_>>()
++        .join(";")
++}
++
++/// `ansi` as the AROS console understands it: without the DEC private mode
++/// sequences (`CSI ? ... <letter>`), except that its own sequences for
++/// hiding and showing the cursor stand in for `CSI ? 25 l` and
++/// `CSI ? 25 h`, and with the colours of SGR sequences reduced to the basic
++/// ones.
++#[cfg(target_os = "aros")]
++fn aros_console_sequences(ansi: &str) -> String {
++    const CSI: &str = "\x1B[";
++    let mut out = String::with_capacity(ansi.len());
++    let mut rest = ansi;
++
++    while let Some(start) = rest.find(CSI) {
++        out.push_str(&rest[..start]);
++        let body = &rest[start + CSI.len()..];
++        let Some(end) = body.find(|c: char| ('\x40'..='\x7E').contains(&c)) else {
++            rest = "";
++            break;
++        };
++        let (params, last) = (&body[..end], &body[end..=end]);
++
++        if let Some(private) = params.strip_prefix('?') {
++            match (private, last) {
++                ("25", "l") => out.push_str("\x1B[0 p"),
++                ("25", "h") => out.push_str("\x1B[ p"),
++                _ => {}
++            }
++        } else if last == "m" {
++            let sgr = aros_sgr(params);
++            if !sgr.is_empty() || params.is_empty() {
++                out.push_str(CSI);
++                out.push_str(&sgr);
++                out.push('m');
++            }
++        } else {
++            out.push_str(CSI);
++            out.push_str(params);
++            out.push_str(last);
++        }
++        rest = &body[end + 1..];
++    }
++    out.push_str(rest);
++    out
+ }
+ 
+ /// Executes the ANSI representation of a command, using the given `fmt::Write`.
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/event/read.rs crossterm-0.29.0/src/event/read.rs
+--- crossterm-0.29.0.orig/src/event/read.rs	2026-12-19 20:44:14.637068679 +0000
++++ crossterm-0.29.0/src/event/read.rs	2026-12-19 20:44:14.672970381 +0000
+@@ -1,6 +1,8 @@
+ use std::{collections::vec_deque::VecDeque, io, time::Duration};
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++use crate::event::source::aros::ArosInternalEventSource;
++#[cfg(all(unix, not(target_os = "aros")))]
+ use crate::event::source::unix::UnixInternalEventSource;
+ #[cfg(windows)]
+ use crate::event::source::windows::WindowsEventSource;
+@@ -19,7 +21,9 @@
+     fn default() -> Self {
+         #[cfg(windows)]
+         let source = WindowsEventSource::new();
+-        #[cfg(unix)]
++        #[cfg(target_os = "aros")]
++        let source = ArosInternalEventSource::new();
++        #[cfg(all(unix, not(target_os = "aros")))]
+         let source = UnixInternalEventSource::new();
+ 
+         let source = source.ok().map(|x| Box::new(x) as Box<dyn EventSource>);
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/event/source/aros.rs crossterm-0.29.0/src/event/source/aros.rs
+--- crossterm-0.29.0.orig/src/event/source/aros.rs	1970-01-01 00:00:00.000000000 +0000
++++ crossterm-0.29.0/src/event/source/aros.rs	2026-12-19 20:44:14.674044281 +0000
+@@ -0,0 +1,137 @@
++//! The event source of AROS: the console behind standard input.
++//!
++//! An AmigaDOS console is neither a file descriptor `poll()` knows nor a
++//! UTF-8 terminal: input is waited for with dos.library's `WaitForChar()`
++//! (through the `aros-compat` crate), the single byte CSI (0x9B) the console
++//! sends is turned into `ESC [`, and the other ISO-8859-1 bytes into UTF-8,
++//! before the unix parser sees them.
++
++use std::{collections::VecDeque, io, time::Duration};
++
++#[cfg(feature = "event-stream")]
++compile_error!("The event-stream feature is not available on AROS.");
++
++use crate::event::timeout::PollTimeout;
++use crate::event::{source::EventSource, sys::unix::parse::parse_event, InternalEvent};
++
++const CONSOLE_BUFFER_SIZE: usize = 1_024;
++
++pub(crate) struct ArosInternalEventSource {
++    parser: Parser,
++    buffer: [u8; CONSOLE_BUFFER_SIZE],
++}
++
++impl ArosInternalEventSource {
++    pub fn new() -> io::Result<Self> {
++        if unsafe { libc::isatty(libc::STDIN_FILENO) } != 1 {
++            return Err(io::Error::new(
++                io::ErrorKind::Other,
++                "Standard input is not a console",
++            ));
++        }
++
++        Ok(ArosInternalEventSource {
++            parser: Parser::default(),
++            buffer: [0u8; CONSOLE_BUFFER_SIZE],
++        })
++    }
++}
++
++impl EventSource for ArosInternalEventSource {
++    fn try_read(&mut self, timeout: Option<Duration>) -> io::Result<Option<InternalEvent>> {
++        let timeout = PollTimeout::new(timeout);
++
++        loop {
++            // check if there are buffered events from the last read
++            if let Some(event) = self.parser.next() {
++                return Ok(Some(event));
++            }
++
++            if !aros_compat::console::wait_readable(libc::STDIN_FILENO, timeout.leftover())? {
++                return Ok(None);
++            }
++
++            let count = unsafe {
++                libc::read(
++                    libc::STDIN_FILENO,
++                    self.buffer.as_mut_ptr() as *mut libc::c_void,
++                    CONSOLE_BUFFER_SIZE,
++                )
++            };
++            if count < 0 {
++                let error = io::Error::last_os_error();
++                if error.kind() == io::ErrorKind::Interrupted {
++                    continue;
++                }
++                return Err(error);
++            }
++            if count == 0 {
++                return Err(io::Error::new(
++                    io::ErrorKind::UnexpectedEof,
++                    "The console was closed",
++                ));
++            }
++
++            let mut translated = Vec::with_capacity(count as usize * 2);
++            for byte in &self.buffer[..count as usize] {
++                match *byte {
++                    0x9B => translated.extend_from_slice(b"\x1B["),
++                    byte if byte >= 0x80 => {
++                        let mut utf8 = [0u8; 2];
++                        translated
++                            .extend_from_slice(char::from(byte).encode_utf8(&mut utf8).as_bytes());
++                    }
++                    byte => translated.push(byte),
++                }
++            }
++            self.parser.advance(&translated, false);
++        }
++    }
++}
++
++// As the `Parser` of the unix event sources.
++#[derive(Debug)]
++struct Parser {
++    buffer: Vec<u8>,
++    internal_events: VecDeque<InternalEvent>,
++}
++
++impl Default for Parser {
++    fn default() -> Self {
++        Parser {
++            buffer: Vec::with_capacity(256),
++            internal_events: VecDeque::with_capacity(128),
++        }
++    }
++}
++
++impl Parser {
++    fn advance(&mut self, buffer: &[u8], more: bool) {
++        for (idx, byte) in buffer.iter().enumerate() {
++            let more = idx + 1 < buffer.len() || more;
++
++            self.buffer.push(*byte);
++
++            match parse_event(&self.buffer, more) {
++                Ok(Some(ie)) => {
++                    self.internal_events.push_back(ie);
++                    self.buffer.clear();
++                }
++                Ok(None) => {
++                    // Not enough bytes for the current sequence yet.
++                }
++                Err(_) => {
++                    self.buffer.clear();
++                }
++            }
++        }
++    }
++}
++
++impl Iterator for Parser {
++    type Item = InternalEvent;
++
++    fn next(&mut self) -> Option<Self::Item> {
++        self.internal_events.pop_front()
++    }
++}
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/event/source.rs crossterm-0.29.0/src/event/source.rs
+--- crossterm-0.29.0.orig/src/event/source.rs	2026-12-19 20:44:14.638961779 +0000
++++ crossterm-0.29.0/src/event/source.rs	2026-12-19 20:44:14.681174881 +0000
+@@ -4,7 +4,9 @@
+ use super::sys::Waker;
+ use super::InternalEvent;
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++pub(crate) mod aros;
++#[cfg(all(unix, not(target_os = "aros")))]
+ pub(crate) mod unix;
+ #[cfg(windows)]
+ pub(crate) mod windows;
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/terminal/sys/aros.rs crossterm-0.29.0/src/terminal/sys/aros.rs
+--- crossterm-0.29.0.orig/src/terminal/sys/aros.rs	1970-01-01 00:00:00.000000000 +0000
++++ crossterm-0.29.0/src/terminal/sys/aros.rs	2026-12-19 20:44:14.689723182 +0000
+@@ -0,0 +1,161 @@
++//! AROS related logic for terminal manipulation.
++//!
++//! AROS is a unix target for Rust, but its terminal is an AmigaDOS console:
++//! raw mode goes through the C library's `tcsetattr()` (which switches the
++//! console handler's mode), and the window size is asked from the console
++//! itself, which answers a window bounds request on its input stream.
++
++use std::io::{self, Write};
++use std::time::Duration;
++
++use parking_lot::Mutex;
++
++use crate::terminal::WindowSize;
++
++// Some(termios) -> we're in the raw mode and this is the previous mode
++// None -> we're not in the raw mode
++static TERMINAL_MODE_PRIOR_RAW_MODE: Mutex<Option<libc::termios>> = parking_lot::const_mutex(None);
++
++/// How long the console gets to answer a window bounds request.
++const BOUNDS_TIMEOUT: Duration = Duration::from_millis(500);
++
++pub(crate) fn is_raw_mode_enabled() -> bool {
++    TERMINAL_MODE_PRIOR_RAW_MODE.lock().is_some()
++}
++
++fn wrap_with_result(result: i32) -> io::Result<()> {
++    if result == -1 {
++        Err(io::Error::last_os_error())
++    } else {
++        Ok(())
++    }
++}
++
++fn get_terminal_attr() -> io::Result<libc::termios> {
++    unsafe {
++        let mut termios = std::mem::zeroed();
++        wrap_with_result(libc::tcgetattr(libc::STDIN_FILENO, &mut termios))?;
++        Ok(termios)
++    }
++}
++
++fn set_terminal_attr(termios: &libc::termios) -> io::Result<()> {
++    wrap_with_result(unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, termios) })
++}
++
++fn raw_terminal_attr(termios: &mut libc::termios) {
++    termios.c_lflag &= !(libc::ICANON | libc::ISIG | (libc::ECHO as libc::tcflag_t));
++}
++
++pub(crate) fn enable_raw_mode() -> io::Result<()> {
++    let mut original_mode = TERMINAL_MODE_PRIOR_RAW_MODE.lock();
++    if original_mode.is_some() {
++        return Ok(());
++    }
++
++    let mut ios = get_terminal_attr()?;
++    let original_mode_ios = ios;
++    raw_terminal_attr(&mut ios);
++    set_terminal_attr(&ios)?;
++    // Keep it last - set the original mode only if we were able to switch to the raw mode
++    *original_mode = Some(original_mode_ios);
++    Ok(())
++}
++
++pub(crate) fn disable_raw_mode() -> io::Result<()> {
++    let mut original_mode = TERMINAL_MODE_PRIOR_RAW_MODE.lock();
++    if let Some(original_mode_ios) = original_mode.as_ref() {
++        set_terminal_attr(original_mode_ios)?;
++        // Keep it last - remove the original mode only if we were able to switch back
++        *original_mode = None;
++    }
++    Ok(())
++}
++
++/// The numbers of a window bounds report, `CSI 1;1;<rows>;<columns> r`
++/// (with a space before the `r`), if `reply` holds a whole one.
++fn parse_bounds(reply: &[u8]) -> Option<(u16, u16)> {
++    let end = reply.iter().position(|b| *b == b'r')?;
++    let start = reply[..end]
++        .iter()
++        .rposition(|b| *b == 0x9B || *b == b'[')?;
++    let text = std::str::from_utf8(&reply[start + 1..end]).ok()?;
++    let mut numbers = text.trim().split(';').map(|n| n.trim().parse::<u16>());
++    let (_top, _left) = (numbers.next()?.ok()?, numbers.next()?.ok()?);
++    let rows = numbers.next()?.ok()?;
++    let columns = numbers.next()?.ok()?;
++    (rows > 0 && columns > 0).then_some((columns, rows))
++}
++
++/// Asks the console for its window bounds. The terminal has to be in raw
++/// mode: the answer arrives as input.
++fn query_bounds_raw() -> io::Result<(u16, u16)> {
++    let mut stdout = io::stdout();
++    stdout.write_all(b"\x9B0 q")?;
++    stdout.flush()?;
++
++    // Read from the descriptor itself, a byte at a time: the standard
++    // input stream of the program would take the keys typed meanwhile into
++    // its buffer, where the event source does not look.
++    let mut reply = Vec::with_capacity(32);
++    while aros_compat::console::wait_readable(libc::STDIN_FILENO, Some(BOUNDS_TIMEOUT))? {
++        let mut byte = [0u8; 1];
++        let count = unsafe {
++            libc::read(libc::STDIN_FILENO, byte.as_mut_ptr() as *mut libc::c_void, 1)
++        };
++        if count <= 0 {
++            break;
++        }
++        reply.push(byte[0]);
++        if let Some(size) = parse_bounds(&reply) {
++            return Ok(size);
++        }
++        if reply.len() > 64 {
++            break;
++        }
++    }
++
++    Err(io::Error::new(
++        io::ErrorKind::Other,
++        "The console did not report its window bounds",
++    ))
++}
++
++pub(crate) fn window_size() -> io::Result<WindowSize> {
++    let interactive = unsafe {
++        libc::isatty(libc::STDIN_FILENO) == 1 && libc::isatty(libc::STDOUT_FILENO) == 1
++    };
++    if !interactive {
++        return Err(io::Error::new(
++            io::ErrorKind::Other,
++            "Standard input and output are not a console",
++        ));
++    }
++
++    let (columns, rows) = if is_raw_mode_enabled() {
++        query_bounds_raw()?
++    } else {
++        enable_raw_mode()?;
++        let size = query_bounds_raw();
++        disable_raw_mode()?;
++        size?
++    };
++
++    Ok(WindowSize {
++        columns,
++        rows,
++        width: 0,
++        height: 0,
++    })
++}
++
++pub(crate) fn size() -> io::Result<(u16, u16)> {
++    let window_size = window_size()?;
++    Ok((window_size.columns, window_size.rows))
++}
++
++/// The AROS console has no progressive keyboard enhancement.
++#[cfg(feature = "events")]
++pub fn supports_keyboard_enhancement() -> io::Result<bool> {
++    Ok(false)
++}
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/terminal/sys.rs crossterm-0.29.0/src/terminal/sys.rs
+--- crossterm-0.29.0.orig/src/terminal/sys.rs	2026-12-19 20:44:14.653172280 +0000
++++ crossterm-0.29.0/src/terminal/sys.rs	2026-12-19 20:44:14.691057082 +0000
+@@ -1,9 +1,9 @@
+ //! This module provides platform related functions.
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ #[cfg(feature = "events")]
+ pub use self::unix::supports_keyboard_enhancement;
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ pub(crate) use self::unix::{
+     disable_raw_mode, enable_raw_mode, is_raw_mode_enabled, size, window_size,
+ };
+@@ -21,7 +21,18 @@
+ #[cfg(windows)]
+ mod windows;
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ pub mod file_descriptor;
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ mod unix;
++
++#[cfg(target_os = "aros")]
++#[cfg(feature = "events")]
++pub use self::aros::supports_keyboard_enhancement;
++#[cfg(target_os = "aros")]
++pub(crate) use self::aros::{
++    disable_raw_mode, enable_raw_mode, is_raw_mode_enabled, size, window_size,
++};
++
++#[cfg(target_os = "aros")]
++mod aros;
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' crossterm-0.29.0.orig/src/tty.rs crossterm-0.29.0/src/tty.rs
+--- crossterm-0.29.0.orig/src/tty.rs	2026-12-19 20:44:14.653732380 +0000
++++ crossterm-0.29.0/src/tty.rs	2026-12-19 20:44:14.691301582 +0000
+@@ -26,7 +26,7 @@
+ 
+ /// On UNIX, the `isatty()` function returns true if a file
+ /// descriptor is a terminal.
+-#[cfg(all(unix, feature = "libc"))]
++#[cfg(all(unix, any(feature = "libc", target_os = "aros")))]
+ impl<S: AsRawFd> IsTty for S {
+     fn is_tty(&self) -> bool {
+         let fd = self.as_raw_fd();
+@@ -34,7 +34,7 @@
+     }
+ }
+ 
+-#[cfg(all(unix, not(feature = "libc")))]
++#[cfg(all(unix, not(any(feature = "libc", target_os = "aros"))))]
+ impl<S: AsRawFd> IsTty for S {
+     fn is_tty(&self) -> bool {
+         let fd = self.as_raw_fd();

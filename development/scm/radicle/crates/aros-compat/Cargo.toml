@@ -1,0 +1,13 @@
+[package]
+name = "aros-compat"
+version = "0.1.0"
+edition = "2021"
+description = "What Radicle needs from a unix system that AROS provides differently: child processes, local stream sockets and console waits"
+license = "MIT OR Apache-2.0"
+links = "aros_compat"
+
+[target.'cfg(target_os = "aros")'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+cc = "1.2"

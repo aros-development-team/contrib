@@ -1,0 +1,81 @@
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' sqlite3-src-0.7.0.orig/build.rs sqlite3-src-0.7.0/build.rs
+--- sqlite3-src-0.7.0.orig/build.rs	2026-12-19 20:44:15.303287916 +0000
++++ sqlite3-src-0.7.0/build.rs	2026-12-19 20:44:15.339732618 +0000
+@@ -38,5 +38,16 @@
+         build.flag("-Wno-unused-parameter");
+     }
+ 
++    // AROS has no mmap()/shared memory and no dlopen(): no WAL journal,
++    // no memory mapped I/O, no extension loading. Its executables are
++    // relocatable objects, so no PIC either.
++    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("aros") {
++        build.define("SQLITE_OMIT_WAL", "1");
++        build.define("SQLITE_MAX_MMAP_SIZE", "0");
++        build.define("SQLITE_OMIT_LOAD_EXTENSION", "1");
++        build.pic(false);
++        build.warnings(false);
++    }
++
+     build.compile("libsqlite3.a");
+ }
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' sqlite3-src-0.7.0.orig/source/sqlite3.c sqlite3-src-0.7.0/source/sqlite3.c
+--- sqlite3-src-0.7.0.orig/source/sqlite3.c	2026-12-19 20:44:15.314793617 +0000
++++ sqlite3-src-0.7.0/source/sqlite3.c	2026-12-19 20:44:15.330793618 +0000
+@@ -29701,6 +29701,17 @@
+ 
+ #include <pthread.h>
+ 
++#ifdef __AROS__
++/* The AROS pthread.h drags in exec/types.h, whose GLOBAL macro (extern)
++** clobbers the one defined above; restore it. */
++# undef GLOBAL
++# ifdef SQLITE_OMIT_WSD
++#  define GLOBAL(t,v) (*(t*)sqlite3_wsd_find((void*)&(v), sizeof(v)))
++# else
++#  define GLOBAL(t,v) v
++# endif
++#endif
++
+ /*
+ ** The sqlite3_mutex.id, sqlite3_mutex.nRef, and sqlite3_mutex.owner fields
+ ** are necessary under two conditions:  (1) Debug builds and (2) using
+@@ -45302,6 +45313,28 @@
+   path.nSymlink = 0;
+   path.nOut = nOut;
+   path.zOut = zOut;
++#ifdef __AROS__
++  /* AROS paths: "Volume:dir/file" is absolute, anything else is relative to
++  ** the current directory, and joining never starts with a '/' (that would
++  ** mean the parent directory to DOS). */
++  {
++    const char *zColon = strchr(zPath, ':');
++    const char *zSlash = strchr(zPath, '/');
++    if( zColon && (zSlash==0 || zColon<zSlash) ){
++      sqlite3_snprintf(nOut, zOut, "%s", zPath);
++    }else{
++      char zPwd[SQLITE_MAX_PATHLEN+2];
++      size_t nPwd;
++      if( osGetcwd(zPwd, sizeof(zPwd)-2)==0 ){
++        return unixLogError(SQLITE_CANTOPEN_BKPT, "getcwd", zPath);
++      }
++      nPwd = strlen(zPwd);
++      sqlite3_snprintf(nOut, zOut, "%s%s%s", zPwd,
++                       (nPwd && zPwd[nPwd-1]!=':' && zPwd[nPwd-1]!='/') ? "/" : "", zPath);
++    }
++    return SQLITE_OK;
++  }
++#endif
+   if( zPath[0]!='/' ){
+     char zPwd[SQLITE_MAX_PATHLEN+2];
+     if( osGetcwd(zPwd, sizeof(zPwd)-2)==0 ){
+@@ -46787,6 +46820,10 @@
+     UNIXVFS("unix",          autolockIoFinder ),
+ #elif OS_VXWORKS
+     UNIXVFS("unix",          vxworksIoFinder ),
++#elif defined(__AROS__)
++    /* The AROS C library has no POSIX byte-range locks (F_SETLK fails), so
++    ** the default VFS locks a database with a lock directory beside it. */
++    UNIXVFS("unix",          dotlockIoFinder ),
+ #else
+     UNIXVFS("unix",          posixIoFinder ),
+ #endif

@@ -1,0 +1,28 @@
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' console-0.16.3.orig/src/unix_term.rs console-0.16.3/src/unix_term.rs
+--- console-0.16.3.orig/src/unix_term.rs	2026-12-19 20:44:14.575844776 +0000
++++ console-0.16.3/src/unix_term.rs	2026-12-19 20:44:14.583066876 +0000
+@@ -136,7 +136,7 @@
+     c_result(|| unsafe { libc::tcgetattr(input.as_raw_fd(), termios.as_mut_ptr()) })?;
+     let mut termios = unsafe { termios.assume_init() };
+     let original = termios;
+-    termios.c_lflag &= !libc::ECHO;
++    termios.c_lflag &= !(libc::ECHO as libc::tcflag_t);
+     c_result(|| unsafe { libc::tcsetattr(input.as_raw_fd(), libc::TCSAFLUSH, &termios) })?;
+     let mut rv = String::new();
+ 
+@@ -417,7 +417,14 @@
+ }
+ 
+ // This version will be compiled for all targets that are NOT QNX.
+-#[cfg(not(target_os = "nto"))]
++#[cfg(target_os = "aros")]
++fn make_raw(termios: &mut libc::termios) {
++    // The AROS C library has no cfmakeraw(); the console knows cooked and
++    // raw input, selected with ICANON.
++    termios.c_lflag &= !(libc::ICANON | libc::ISIG | (libc::ECHO as libc::tcflag_t));
++}
++
++#[cfg(not(any(target_os = "nto", target_os = "aros")))]
+ fn make_raw(termios: &mut libc::termios) {
+     // For other systems (Linux, macOS, BSD, etc.), use the standard libc call.
+     unsafe { libc::cfmakeraw(termios) };

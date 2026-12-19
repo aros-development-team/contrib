@@ -1,0 +1,569 @@
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/build.rs libgit2-sys-0.18.4+1.9.3/build.rs
+--- libgit2-sys-0.18.4+1.9.3.orig/build.rs	2026-12-19 20:44:14.791666488 +0000
++++ libgit2-sys-0.18.4+1.9.3/build.rs	2026-12-19 20:44:15.217591311 +0000
+@@ -126,6 +126,7 @@
+ 
+     let target = env::var("TARGET").unwrap();
+     let windows = target.contains("windows");
++    let aros = target.contains("aros");
+     let dst = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+     let include = dst.join("include");
+     let mut cfg = cc::Build::new();
+@@ -201,10 +202,21 @@
+         if target.contains("gnu") {
+             cfg.define("__USE_MINGW_ANSI_STDIO", "1");
+         }
++    } else if aros {
++        // Without process.c: there is no fork() to start programs with.
++        cfg.file("libgit2/src/util/unix/map.c");
++        cfg.file("libgit2/src/util/unix/realpath.c");
++        cfg.flag("-fvisibility=hidden");
+     } else {
+         add_c_files(&mut cfg, "libgit2/src/util/unix");
+         cfg.flag("-fvisibility=hidden");
+     }
++    if aros {
++        // AROS executables are relocatable objects (no PIC), and its C
++        // library has no mmap(): files are read into allocated memory.
++        cfg.pic(false);
++        cfg.define("NO_MMAP", None);
++    }
+     if target.contains("solaris") || target.contains("illumos") {
+         cfg.define("_POSIX_C_SOURCE", "200112L");
+         cfg.define("__EXTENSIONS__", None);
+@@ -224,6 +236,9 @@
+ 
+     if windows {
+         features.push_str("#define GIT_IO_WSAPOLL 1\n");
++    } else if aros {
++        // No poll() in the AROS C library.
++        features.push_str("#define GIT_IO_SELECT 1\n");
+     } else {
+         // Should we fallback to `select` as more systems have that?
+         features.push_str("#define GIT_IO_POLL 1\n");
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/libgit2/streams/socket.c libgit2-sys-0.18.4+1.9.3/libgit2/src/libgit2/streams/socket.c
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/libgit2/streams/socket.c	2026-12-19 20:44:14.958676797 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/libgit2/streams/socket.c	2026-12-19 20:44:15.164130708 +0000
+@@ -12,6 +12,35 @@
+ #include "runtime.h"
+ #include "stream.h"
+ 
++#ifdef __AROS__
++
++/*
++ * AROS sockets belong to bsdsocket.library and are opened per task; this
++ * build has no network transports that would use a socket stream.
++ */
++int git_socket_stream__connect_timeout = 0;
++int git_socket_stream__timeout = 0;
++
++int git_socket_stream_new(
++	git_stream **out,
++	const char *host,
++	const char *port)
++{
++	GIT_UNUSED(out);
++	GIT_UNUSED(host);
++	GIT_UNUSED(port);
++
++	git_error_set(GIT_ERROR_NET, "socket streams are not available");
++	return -1;
++}
++
++int git_socket_stream_global_init(void)
++{
++	return 0;
++}
++
++#else /* !__AROS__ */
++
+ #ifndef _WIN32
+ # include <sys/types.h>
+ # include <sys/socket.h>
+@@ -456,3 +485,5 @@
+ }
+ 
+  #endif
++
++#endif /* !__AROS__ */
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/fs_path.c libgit2-sys-0.18.4+1.9.3/libgit2/src/util/fs_path.c
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/fs_path.c	2026-12-19 20:44:14.980659198 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/fs_path.c	2026-12-19 20:44:15.185870609 +0000
+@@ -29,6 +29,26 @@
+ 				"filesystem callback returned %d", code); \
+ 	} while(0)
+ 
++#ifdef __AROS__
++/*
++ * An AmigaDOS path starts with a volume or an assign when a colon comes
++ * before any slash ("Work:", "SYS:Prefs/x"). Returns the length of that
++ * prefix with its colon, or 0. The rest of the path follows the colon
++ * without a slash: a slash there would name the parent directory.
++ */
++static int aros_volume_length(const char *path)
++{
++	const char *p;
++
++	for (p = path; *p && *p != '/'; p++) {
++		if (*p == ':')
++			return (int)(p - path) + 1;
++	}
++
++	return 0;
++}
++#endif
++
+ static int dos_drive_prefix_length(const char *path)
+ {
+ 	int i;
+@@ -127,8 +147,15 @@
+ 
+ 	/* Find the start of the base */
+ 	startp = endp;
++#ifdef __AROS__
++	/* The name after the volume, or the volume itself */
++	while (startp > path && *(startp - 1) != '/' &&
++	       (*(startp - 1) != ':' || *endp == ':'))
++		startp--;
++#else
+ 	while (startp > path && *(startp - 1) != '/')
+ 		startp--;
++#endif
+ 
+ 	/* Cast is safe because max path < max int */
+ 	len = (int)(endp - startp + 1);
+@@ -205,6 +232,12 @@
+ 	while (endp > path && *endp != '/')
+ 		endp--;
+ 
++#ifdef __AROS__
++	/* No slashes: the directory of "Work:name" and of "Work:" is "Work:" */
++	if (endp == path && *endp != '/' && (len = aros_volume_length(path)) > 0)
++		goto Exit;
++#endif
++
+ 	/* Either the dir is "/" or there are no slashes */
+ 	if (endp == path) {
+ 		path = (*endp == '/') ? "/" : ".";
+@@ -284,6 +317,12 @@
+ {
+ 	int offset = 0, prefix_len;
+ 
++#ifdef __AROS__
++	/* The root of an AmigaDOS path ends with the colon of its volume */
++	if ((prefix_len = aros_volume_length(path)))
++		return prefix_len - 1;
++#endif
++
+ 	/* Does the root of the path look like a windows drive ? */
+ 	if ((prefix_len = dos_drive_prefix_length(path)))
+ 		offset += prefix_len;
+@@ -411,6 +450,12 @@
+ 
+ int git_fs_path_to_dir(git_str *path)
+ {
++#ifdef __AROS__
++	/* "Work:" is a directory as it is */
++	if (git_str_len(path) > 0 && path->ptr[git_str_len(path) - 1] == ':')
++		return 0;
++#endif
++
+ 	if (path->asize > 0 &&
+ 		git_str_len(path) > 0 &&
+ 		path->ptr[git_str_len(path) - 1] != '/')
+@@ -433,6 +478,11 @@
+ {
+ 	size_t end = strlen(path);
+ 
++#ifdef __AROS__
++	if (end && path[end - 1] == ':')
++		return;
++#endif
++
+ 	if (end && path[end - 1] != '/' && end < size) {
+ 		path[end] = '/';
+ 		path[end + 1] = '\0';
+@@ -1178,7 +1228,11 @@
+ 
+ 	wd_len = git_str_len(path);
+ 
++#ifdef __AROS__
++	if ((dir = p_aros_opendir(path->ptr)) == NULL) {
++#else
+ 	if ((dir = opendir(path->ptr)) == NULL) {
++#endif
+ 		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path->ptr);
+ 		if (errno == ENOENT)
+ 			return GIT_ENOTFOUND;
+@@ -1419,7 +1473,11 @@
+ 		return -1;
+ 	}
+ 
++#ifdef __AROS__
++	if ((diriter->dir = p_aros_opendir(diriter->path.ptr)) == NULL) {
++#else
+ 	if ((diriter->dir = opendir(diriter->path.ptr)) == NULL) {
++#endif
+ 		git_str_dispose(&diriter->path);
+ 
+ 		git_error_set(GIT_ERROR_OS, "failed to open directory '%s'", path);
+@@ -2015,6 +2073,18 @@
+ 		return -1;
+ 	}
+ 
++#ifdef __AROS__
++	/*
++	 * AmigaDOS files have no owner to compare the user with: an
++	 * existing path is the user's own.
++	 */
++	GIT_UNUSED(euid);
++	GIT_UNUSED(sudo_uid);
++	GIT_UNUSED(owner_type);
++	*out = true;
++	return 0;
++#endif
++
+ 	if ((owner_type & GIT_FS_PATH_OWNER_CURRENT_USER) != 0 &&
+ 	    st.st_uid == euid) {
+ 		*out = true;
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/fs_path.h libgit2-sys-0.18.4+1.9.3/libgit2/src/util/fs_path.h
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/fs_path.h	2026-12-19 20:44:14.980804598 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/fs_path.h	2026-12-19 20:44:15.191089110 +0000
+@@ -148,8 +148,14 @@
+ #else
+ #	define git_fs_path_mkposix(p) /* blank */
+ 
++#ifdef __AROS__
++/* "Volume:..." as well */
++#define git_fs_path_is_absolute(p) \
++	((p)[0] == '/' || git_fs_path_root(p) >= 0)
++#else
+ #define git_fs_path_is_absolute(p) \
+ 	((p)[0] == '/')
++#endif
+ 
+ #define git_fs_path_is_dirsep(p) \
+ 	((p) == '/')
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/posix.c libgit2-sys-0.18.4+1.9.3/libgit2/src/util/posix.c
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/posix.c	2026-12-19 20:44:14.990270999 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/posix.c	2026-12-19 20:44:15.191470610 +0000
+@@ -124,11 +124,29 @@
+ 		va_end(arg_list);
+ 	}
+ 
++#ifdef __AROS__
++	{
++		char arosbuf[GIT_AROS_PATH_MAX];
++
++		if ((path = git__aros_path(path, arosbuf, sizeof(arosbuf))) == NULL)
++			return -1;
++		return open(path, flags | O_BINARY | O_CLOEXEC, mode);
++	}
++#endif
+ 	return open(path, flags | O_BINARY | O_CLOEXEC, mode);
+ }
+ 
+ int p_creat(const char *path, mode_t mode)
+ {
++#ifdef __AROS__
++	{
++		char arosbuf[GIT_AROS_PATH_MAX];
++
++		if ((path = git__aros_path(path, arosbuf, sizeof(arosbuf))) == NULL)
++			return -1;
++		return open(path, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY | O_CLOEXEC, mode);
++	}
++#endif
+ 	return open(path, O_WRONLY | O_CREAT | O_TRUNC | O_BINARY | O_CLOEXEC, mode);
+ }
+ 
+@@ -152,6 +170,14 @@
+ 
+ int p_rename(const char *from, const char *to)
+ {
++#ifdef __AROS__
++	char frombuf[GIT_AROS_PATH_MAX], tobuf[GIT_AROS_PATH_MAX];
++
++	if ((from = git__aros_path(from, frombuf, sizeof(frombuf))) == NULL ||
++	    (to = git__aros_path(to, tobuf, sizeof(tobuf))) == NULL)
++		return -1;
++#endif
++
+ 	if (!link(from, to)) {
+ 		p_unlink(from);
+ 		return 0;
+@@ -224,6 +250,77 @@
+ 	return 0;
+ }
+ 
++#ifdef __AROS__
++
++const char *git__aros_path(const char *path, char *buf, size_t size)
++{
++	const char *p = path;
++	size_t used = 0;
++	int dots = 0;
++
++	/* Anything to rewrite? */
++	while (*p) {
++		size_t len = strcspn(p, "/");
++
++		if ((len == 1 && p[0] == '.') || (len == 2 && p[0] == '.' && p[1] == '.')) {
++			dots = 1;
++			break;
++		}
++		p += len + (p[len] == '/');
++	}
++	if (!dots)
++		return path;
++
++	for (p = path; *p; ) {
++		size_t len = strcspn(p, "/");
++		int more = (p[len] == '/');
++
++		if (len == 1 && p[0] == '.') {
++			/* nothing to name */
++		} else if (len == 2 && p[0] == '.' && p[1] == '.') {
++			if (used + 1 >= size)
++				goto toolong;
++			buf[used++] = '/';
++		} else {
++			if (used + len + 1 >= size)
++				goto toolong;
++			memcpy(buf + used, p, len);
++			used += len;
++			if (more)
++				buf[used++] = '/';
++		}
++
++		p += len + more;
++	}
++	buf[used] = '\0';
++
++	/* Only the current directory is left: by its name */
++	if (!used && getcwd(buf, size) == NULL)
++		return NULL;
++
++	return buf;
++
++toolong:
++	errno = ENAMETOOLONG;
++	return NULL;
++}
++
++/* No pwrite() in the AROS C library: seek, write and seek back. */
++ssize_t p_pwrite(int fd, const void *data, size_t size, off64_t offset)
++{
++	off_t pos = lseek(fd, 0, SEEK_CUR);
++	ssize_t ret;
++
++	if (pos < 0 || lseek(fd, offset, SEEK_SET) < 0)
++		return -1;
++
++	ret = write(fd, data, size);
++	lseek(fd, pos, SEEK_SET);
++	return ret;
++}
++
++#endif
++
+ #ifdef NO_MMAP
+ 
+ #include "map.h"
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/rand.c libgit2-sys-0.18.4+1.9.3/libgit2/src/util/rand.c
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/rand.c	2026-12-19 20:44:14.991509299 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/rand.c	2026-12-19 20:44:15.200445910 +0000
+@@ -114,8 +114,10 @@
+ 
+ 	*seed ^= ((uint64_t)getpid() << 48);
+ 	*seed ^= ((uint64_t)getppid() << 32);
++#ifndef __AROS__
+ 	*seed ^= ((uint64_t)getpgid(0) << 28);
+ 	*seed ^= ((uint64_t)getsid(0) << 16);
++#endif
+ 	*seed ^= ((uint64_t)getuid() << 8);
+ 	*seed ^= ((uint64_t)getgid());
+ 
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/str.c libgit2-sys-0.18.4+1.9.3/libgit2/src/util/str.c
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/str.c	2026-12-19 20:44:14.993666099 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/str.c	2026-12-19 20:44:15.201986610 +0000
+@@ -778,6 +778,15 @@
+ 		while (*str_b == separator) { str_b++; strlen_b--; }
+ 		if (str_a[strlen_a - 1] != separator)
+ 			need_sep = 1;
++#ifdef __AROS__
++		/*
++		 * A name follows the colon of an AmigaDOS volume directly:
++		 * "Work:" and "x" make "Work:x" ("Work:/x" would be the
++		 * parent directory of the volume's root).
++		 */
++		if (separator == '/' && str_a[strlen_a - 1] == ':')
++			need_sep = 0;
++#endif
+ 	}
+ 
+ 	/* str_a could be part of the buffer */
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/unix/posix.h libgit2-sys-0.18.4+1.9.3/libgit2/src/util/unix/posix.h
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/unix/posix.h	2026-12-19 20:44:14.996274799 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/unix/posix.h	2026-12-19 20:44:15.207128311 +0000
+@@ -19,9 +19,66 @@
+ #define INVALID_SOCKET -1
+ 
+ #define p_lseek(f,n,w) lseek(f, n, w)
++
++#ifdef __AROS__
++/*
++ * AmigaDOS has no "." and ".." names: the current directory is not named
++ * at all, and an empty path component is the step to the parent. Paths
++ * with such components are rewritten before the C library sees them
++ * ("./x" is "x", "a/../b" is "a//b", "../x" is "/x", "." is the current
++ * directory's own name). git__aros_path() returns `path` itself when it
++ * has none, `buf` with the rewritten path otherwise, or NULL with errno
++ * set when that does not fit.
++ */
++#define GIT_AROS_PATH_MAX 4096
++extern const char *git__aros_path(const char *path, char *buf, size_t size);
++
++#define GIT_AROS_PATH_CALL(call) \
++	char buf[GIT_AROS_PATH_MAX]; \
++	if ((path = git__aros_path(path, buf, sizeof(buf))) == NULL) \
++		return -1; \
++	return call
++
++GIT_INLINE(int) p_lstat(const char *path, struct stat *st) { GIT_AROS_PATH_CALL(lstat(path, st)); }
++GIT_INLINE(int) p_stat(const char *path, struct stat *st) { GIT_AROS_PATH_CALL(stat(path, st)); }
++GIT_INLINE(int) p_lstat_posixly(const char *path, struct stat *st) { GIT_AROS_PATH_CALL(lstat(path, st)); }
++GIT_INLINE(int) p_utimes(const char *path, const struct timeval t[2]) { GIT_AROS_PATH_CALL(utimes(path, t)); }
++GIT_INLINE(int) p_readlink(const char *path, char *out, size_t size) { GIT_AROS_PATH_CALL((int)readlink(path, out, size)); }
++GIT_INLINE(int) p_symlink(const char *target, const char *path) { GIT_AROS_PATH_CALL(symlink(target, path)); }
++GIT_INLINE(int) p_unlink(const char *path) { GIT_AROS_PATH_CALL(unlink(path)); }
++GIT_INLINE(int) p_mkdir(const char *path, mode_t mode) { GIT_AROS_PATH_CALL(mkdir(path, mode)); }
++GIT_INLINE(int) p_chdir(const char *path) { GIT_AROS_PATH_CALL(chdir(path)); }
++GIT_INLINE(int) p_rmdir(const char *path) { GIT_AROS_PATH_CALL(rmdir(path)); }
++GIT_INLINE(int) p_access(const char *path, int mode) { GIT_AROS_PATH_CALL(access(path, mode)); }
++GIT_INLINE(int) p_chmod(const char *path, mode_t mode) { GIT_AROS_PATH_CALL(chmod(path, mode)); }
++
++GIT_INLINE(DIR *) p_aros_opendir(const char *path)
++{
++	char buf[GIT_AROS_PATH_MAX];
++
++	if ((path = git__aros_path(path, buf, sizeof(buf))) == NULL)
++		return NULL;
++	return opendir(path);
++}
++
++GIT_INLINE(int) p_link(const char *from, const char *path)
++{
++	char frombuf[GIT_AROS_PATH_MAX];
++
++	if ((from = git__aros_path(from, frombuf, sizeof(frombuf))) == NULL)
++		return -1;
++	{
++		GIT_AROS_PATH_CALL(link(from, path));
++	}
++}
++#endif
+ #define p_fstat(f,b) fstat(f, b)
++#ifndef __AROS__
+ #define p_lstat(p,b) lstat(p,b)
++#endif
++#ifndef __AROS__
+ #define p_stat(p,b) stat(p, b)
++#endif
+ 
+ #if defined(GIT_USE_STAT_MTIMESPEC)
+ # define st_atime_nsec st_atimespec.tv_nsec
+@@ -35,13 +92,25 @@
+ # error GIT_USE_NSEC defined but unknown struct stat nanosecond type
+ #endif
+ 
++#ifndef __AROS__
+ #define p_utimes(f, t) utimes(f, t)
++#endif
+ 
++#ifndef __AROS__
+ #define p_readlink(a, b, c) readlink(a, b, c)
++#endif
++#ifndef __AROS__
+ #define p_symlink(o,n) symlink(o, n)
++#endif
++#ifndef __AROS__
+ #define p_link(o,n) link(o, n)
++#endif
++#ifndef __AROS__
+ #define p_unlink(p) unlink(p)
++#endif
++#ifndef __AROS__
+ #define p_mkdir(p,m) mkdir(p, m)
++#endif
+ extern char *p_realpath(const char *, char *);
+ 
+ GIT_INLINE(int) p_fsync(int fd)
+@@ -56,9 +125,15 @@
+ 
+ #define p_vsnprintf(b, c, f, a) vsnprintf(b, c, f, a)
+ #define p_snprintf snprintf
++#ifndef __AROS__
+ #define p_chdir(p) chdir(p)
++#endif
++#ifndef __AROS__
+ #define p_rmdir(p) rmdir(p)
++#endif
++#ifndef __AROS__
+ #define p_access(p,m) access(p,m)
++#endif
+ #define p_ftruncate(fd, sz) ftruncate(fd, sz)
+ 
+ /*
+@@ -71,11 +146,15 @@
+ #ifdef __ANDROID__
+ # define p_chmod(p,m) 0
+ #else
++#ifndef __AROS__
+ # define p_chmod(p,m) chmod(p, m)
+ #endif
++#endif
+ 
+ /* see win32/posix.h for explanation about why this exists */
++#ifndef __AROS__
+ #define p_lstat_posixly(p,b) lstat(p,b)
++#endif
+ 
+ #define p_localtime_r(c, r) localtime_r(c, r)
+ #define p_gmtime_r(c, r) gmtime_r(c, r)
+@@ -97,6 +176,19 @@
+ #endif
+ 
+ #define p_pread(f, d, s, o) pread(f, d, s, o)
++#ifdef __AROS__
++/*
++ * The AROS C library has no pwrite(): p_pwrite() is a function in posix.c.
++ * The resolver is not declared by the AROS network headers; the functions
++ * are the POSIX ones.
++ */
++struct addrinfo;
++extern int getaddrinfo(const char *host, const char *port,
++	const struct addrinfo *hints, struct addrinfo **info);
++extern void freeaddrinfo(struct addrinfo *info);
++extern const char *gai_strerror(int ret);
++#else
+ #define p_pwrite(f, d, s, o) pwrite(f, d, s, o)
++#endif
+ 
+ #endif
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/unix/realpath.c libgit2-sys-0.18.4+1.9.3/libgit2/src/util/unix/realpath.c
+--- libgit2-sys-0.18.4+1.9.3.orig/libgit2/src/util/unix/realpath.c	2026-12-19 20:44:14.997087099 +0000
++++ libgit2-sys-0.18.4+1.9.3/libgit2/src/util/unix/realpath.c	2026-12-19 20:44:15.207672811 +0000
+@@ -17,6 +17,12 @@
+ char *p_realpath(const char *pathname, char *resolved)
+ {
+ 	char *result;
++#ifdef __AROS__
++	char dos[GIT_AROS_PATH_MAX];
++
++	if ((pathname = git__aros_path(pathname, dos, sizeof(dos))) == NULL)
++		return NULL;
++#endif
+ 
+ 	if ((result = realpath(pathname, resolved)) == NULL)
+ 		return NULL;

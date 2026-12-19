@@ -1,0 +1,161 @@
+#   Build Radicle (https://radicle.dev/), a peer-to-peer code collaboration
+#   stack on top of git, with the Rust crosstool (configure --enable-rust):
+#   the rad command line tool, the radicle-node daemon and git's remote
+#   helper for rad:// URLs (git-remote-rad).
+#
+#   The upstream source release is fetched and patched for AROS, the
+#   crates.io crates that need AROS changes come from the shared crate stores
+#   (tools/crosstools/rust/crates and contrib/development/rust/crates) and
+#   from the crates patched here, the rest are downloaded once into the
+#   shared cargo home (the one step that needs network access), and cargo
+#   builds the programs for the target. See README.md.
+
+include $(SRCDIR)/config/aros.cfg
+-include $(SRCDIR)/tools/crosstools/rust.cfg
+-include $(SRCDIR)/contrib/development/rust/contrib-rust.cfg
+
+#MM- contrib-development : contrib-development-radicle-$(TARGET_RUST)
+#MM- contrib-development-radicle-yes : contrib-development-radicle
+
+# git is what Radicle works with, and runs: its repositories are git's.
+#MM contrib-development-radicle : tools-crosstools-rust contrib-development-git \
+#MM     contrib-development-radicle-fetch contrib-development-radicle-crates \
+#MM     contrib-development-radicle-build contrib-development-radicle-install
+contrib-development-radicle :
+	$(Q)$(NOP)
+
+#MM- contrib-development-radicle-quick : contrib-development-radicle-build contrib-development-radicle-install
+
+# The upstream release. Its archive has no top level directory, so it is
+# unpacked into one of its own.
+RADICLE_VERSION     := 1.10.3
+RADICLE_HEAD        := 7e1cb406
+RADICLE_EPOCH       := 1788859587
+RADICLE_ARCHIVE     := heartwood-$(RADICLE_VERSION)
+RADICLE_REPOSITORY  := https://files.radicle.dev/releases/$(RADICLE_VERSION)
+RADICLE_SOURCEDIR   := $(PORTSSOURCEDIR)/radicle
+RADICLE_PORTDIR     := $(PORTSDIR)/radicle
+RADICLE_SRCDIR      := $(RADICLE_PORTDIR)/$(RADICLE_ARCHIVE)
+RADICLE_CRATESDIR   := $(RADICLE_PORTDIR)/crates
+RADICLE_GENDIR      := $(GENDIR)/$(CURDIR)
+RADICLE_TARGETDIR   := $(RADICLE_GENDIR)/target
+RADICLE_CARGO_CONFIG := $(RADICLE_GENDIR)/cargo-config.toml
+RADICLE_DESTDIR     := $(AROS_DEVELOPER)/bin
+# Per build tree: the fetch also moves this tree's Cargo.lock to the crate
+# stores' versions (the downloads go to the shared cargo home).
+RADICLE_CRATES_FETCHED := $(RADICLE_GENDIR)/.$(RADICLE_ARCHIVE)-fetched
+
+RADICLE_AROS_CRATESDIR := $(SRCDIR)/$(CURDIR)/crates
+
+# The build script asks git for the first three when they are not set. The
+# crates that compile C (the tree-sitter grammars, zlib ...) ask for position
+# independent code by default, which AROS executables cannot hold.
+RADICLE_BUILD_ENV   := RADICLE_VERSION=$(RADICLE_VERSION) GIT_HEAD=$(RADICLE_HEAD) \
+    SOURCE_DATE_EPOCH=$(RADICLE_EPOCH) \
+    CFLAGS_$(subst -,_,$(RUST_TARGET_TRIPLE))=-fno-PIC
+
+RADICLE_CARGO       := $(RADICLE_BUILD_ENV) $(CONTRIB_RUST_CARGO) --config $(RADICLE_CARGO_CONFIG)
+RADICLE_MANIFEST    := --manifest-path $(RADICLE_SRCDIR)/Cargo.toml
+RADICLE_BINDIR      := $(RADICLE_TARGETDIR)/$(RUST_TARGET_TRIPLE)/release
+RADICLE_PROGRAMS    := rad radicle-node git-remote-rad
+
+## Sources ###
+
+%fetch mmake=contrib-development-radicle-fetch archive=$(RADICLE_ARCHIVE) \
+    archive_origins="$(RADICLE_REPOSITORY)" suffixes="tar.gz" \
+    location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_SRCDIR) \
+    patches_specs=$(RADICLE_ARCHIVE)-aros.diff:.:-p1
+
+# The crates.io crates patched for AROS here (the ones only Radicle uses):
+# <make name>:<crate>:<version>.
+CRATE_SQLITE3_SRC := sqlite3-src-0.7.0
+CRATE_TREE_SITTER := tree-sitter-0.24.7
+CRATE_LIBGIT2_SYS := libgit2-sys-0.18.4+1.9.3
+CRATE_CONSOLE := console-0.16.3
+CRATE_GIX_PROMPT := gix-prompt-0.15.0
+CRATE_CROSSTERM := crossterm-0.29.0
+
+#MM contrib-development-radicle-crates : rust-crates-config contrib-rust-crates-config \
+#MM     contrib-development-radicle-fetch-sqlite3-src \
+#MM     contrib-development-radicle-fetch-tree-sitter \
+#MM     contrib-development-radicle-fetch-libgit2-sys \
+#MM     contrib-development-radicle-fetch-console \
+#MM     contrib-development-radicle-fetch-gix-prompt \
+#MM     contrib-development-radicle-fetch-crossterm contrib-development-radicle-aros-compat
+contrib-development-radicle-crates :
+	$(Q)$(NOP)
+
+%fetch mmake=contrib-development-radicle-fetch-sqlite3-src archive=$(CRATE_SQLITE3_SRC) suffixes="crate" \
+    archive_origins="$(CRATES_IO)/sqlite3-src" location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_CRATESDIR) \
+    patches_specs=$(CRATE_SQLITE3_SRC)-aros.diff:$(CRATE_SQLITE3_SRC):-p1
+%fetch mmake=contrib-development-radicle-fetch-tree-sitter archive=$(CRATE_TREE_SITTER) suffixes="crate" \
+    archive_origins="$(CRATES_IO)/tree-sitter" location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_CRATESDIR) \
+    patches_specs=$(CRATE_TREE_SITTER)-aros.diff:$(CRATE_TREE_SITTER):-p1
+%fetch mmake=contrib-development-radicle-fetch-libgit2-sys archive=$(CRATE_LIBGIT2_SYS) suffixes="crate" \
+    archive_origins="$(CRATES_IO)/libgit2-sys" location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_CRATESDIR) \
+    patches_specs=$(CRATE_LIBGIT2_SYS)-aros.diff:$(CRATE_LIBGIT2_SYS):-p1
+%fetch mmake=contrib-development-radicle-fetch-console archive=$(CRATE_CONSOLE) suffixes="crate" \
+    archive_origins="$(CRATES_IO)/console" location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_CRATESDIR) \
+    patches_specs=$(CRATE_CONSOLE)-aros.diff:$(CRATE_CONSOLE):-p1
+%fetch mmake=contrib-development-radicle-fetch-gix-prompt archive=$(CRATE_GIX_PROMPT) suffixes="crate" \
+    archive_origins="$(CRATES_IO)/gix-prompt" location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_CRATESDIR) \
+    patches_specs=$(CRATE_GIX_PROMPT)-aros.diff:$(CRATE_GIX_PROMPT):-p1
+%fetch mmake=contrib-development-radicle-fetch-crossterm archive=$(CRATE_CROSSTERM) suffixes="crate" \
+    archive_origins="$(CRATES_IO)/crossterm" location=$(RADICLE_SOURCEDIR) destination=$(RADICLE_CRATESDIR) \
+    patches_specs=$(CRATE_CROSSTERM)-aros.diff:$(CRATE_CROSSTERM):-p1
+
+# The crate written for AROS (child processes, local sockets, console waits):
+# the patched crates and the Radicle workspace take it from ../aros-compat
+# and ../crates/aros-compat, a link beside the unpacked crates.
+#MM
+contrib-development-radicle-aros-compat : $(RADICLE_CRATESDIR)/aros-compat
+
+$(RADICLE_CRATESDIR)/aros-compat :
+	@$(ECHO) "Linking    aros-compat into $(subst $(TOP)/,,$(RADICLE_CRATESDIR))"
+	%mkdirs_q $(RADICLE_CRATESDIR)
+	@ln -s $(RADICLE_AROS_CRATESDIR)/aros-compat $@
+
+## cargo configuration ###
+
+%rust_cargo_config mmake=contrib-development-radicle-cargo-config file=$(RADICLE_CARGO_CONFIG) \
+    targetdir=$(RADICLE_TARGETDIR) \
+    patches="sqlite3-src=$(RADICLE_CRATESDIR)/$(CRATE_SQLITE3_SRC) \
+        tree-sitter=$(RADICLE_CRATESDIR)/$(CRATE_TREE_SITTER) \
+        libgit2-sys=$(RADICLE_CRATESDIR)/$(CRATE_LIBGIT2_SYS) \
+        console=$(RADICLE_CRATESDIR)/$(CRATE_CONSOLE) \
+        gix-prompt=$(RADICLE_CRATESDIR)/$(CRATE_GIX_PROMPT) \
+        crossterm=$(RADICLE_CRATESDIR)/$(CRATE_CROSSTERM)"
+
+## Crates ###
+
+#MM contrib-development-radicle-cargo-fetch : contrib-development-radicle-fetch contrib-development-radicle-crates \
+#MM     contrib-development-radicle-cargo-config
+%rust_cargo_fetch mmake=contrib-development-radicle-cargo-fetch cargo="$(RADICLE_CARGO)" \
+    manifest="$(RADICLE_MANIFEST)" stamp=$(RADICLE_CRATES_FETCHED) \
+    locks="$(RUST_CRATES_LOCK) $(CONTRIB_RUST_CRATES_LOCK)" name="Radicle's" \
+    deps="$(RUST_CRATES_CONFIG) $(CONTRIB_RUST_CRATES_CONFIG) \
+          $(SRCDIR)/contrib/development/rust/contrib-rust.cfg"
+
+## Build ###
+
+#MM contrib-development-radicle-build : tools-crosstools-rust tools-crosstools-autolibs \
+#MM     contrib-development-radicle-cargo-config contrib-development-radicle-cargo-fetch
+#MM
+contrib-development-radicle-build :
+	@$(ECHO) "Building   Radicle $(RADICLE_VERSION) for $(RUST_TARGET_TRIPLE)"
+	+$(Q)$(RADICLE_CARGO) build $(RADICLE_MANIFEST) --offline --release --target $(RUST_TARGET_TRIPLE) \
+	    $(foreach p,$(RADICLE_PROGRAMS),--bin $(p))
+
+#MM
+contrib-development-radicle-install :
+	%mkdirs_q $(RADICLE_DESTDIR)
+	$(Q)for p in $(RADICLE_PROGRAMS) ; do \
+	    $(CP) $(RADICLE_BINDIR)/$$p $(RADICLE_DESTDIR)/$$p && \
+	    $(TARGET_STRIP) $(RADICLE_DESTDIR)/$$p || exit 1 ; \
+	done
+
+#MM
+contrib-development-radicle-clean :
+	$(RM) $(RADICLE_TARGETDIR) $(RADICLE_CARGO_CONFIG)
+
+%common

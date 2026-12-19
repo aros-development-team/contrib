@@ -1,0 +1,29 @@
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' gix-prompt-0.15.0.orig/src/lib.rs gix-prompt-0.15.0/src/lib.rs
+--- gix-prompt-0.15.0.orig/src/lib.rs	2026-12-19 20:44:14.742122685 +0000
++++ gix-prompt-0.15.0/src/lib.rs	2026-12-19 20:44:14.748987385 +0000
+@@ -12,10 +12,11 @@
+ 
+ ///
+ pub mod unix;
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ use unix::imp;
+ 
+-#[cfg(not(unix))]
++// AROS has no /dev/tty to prompt on.
++#[cfg(any(not(unix), target_os = "aros"))]
+ mod imp {
+     use crate::{Error, Options};
+ 
+diff -ruN -x .cargo-ok -x .git -x target -x '*.orig' -x '*.rej' gix-prompt-0.15.0.orig/src/unix.rs gix-prompt-0.15.0/src/unix.rs
+--- gix-prompt-0.15.0.orig/src/unix.rs	2026-12-19 20:44:14.742708485 +0000
++++ gix-prompt-0.15.0/src/unix.rs	2026-12-19 20:44:14.748220985 +0000
+@@ -1,7 +1,7 @@
+ /// The path to the default TTY on linux
+ pub const TTY_PATH: &str = "/dev/tty";
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ pub(crate) mod imp {
+     use std::{
+         fs::File,

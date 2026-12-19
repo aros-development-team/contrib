@@ -1,0 +1,987 @@
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/Cargo.toml heartwood-1.10.3/Cargo.toml
+--- heartwood-1.10.3.orig/Cargo.toml	2026-12-19 20:44:13.799986055 +0000
++++ heartwood-1.10.3/Cargo.toml	2026-12-19 20:44:14.465690469 +0000
+@@ -17,6 +17,8 @@
+ rust-version = "1.88.0"
+ 
+ [workspace.dependencies]
++# Child processes and local sockets for AROS; std's own elsewhere.
++aros-compat = { version = "0.1", path = "../crates/aros-compat" }
+ backtrace = "0.3.75"
+ bstr = "1.3"
+ bytes = "1.11.1"
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/Cargo.toml heartwood-1.10.3/crates/radicle/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle/Cargo.toml	2026-12-19 20:44:14.021096655 +0000
++++ heartwood-1.10.3/crates/radicle/Cargo.toml	2026-12-19 20:44:14.364289664 +0000
+@@ -29,6 +29,7 @@
+ tor = ["cyphernet/tor"]
+ 
+ [dependencies]
++aros-compat = { workspace = true }
+ base64 = "0.21.3"
+ bytesize = { version = "2", features = ["serde"] }
+ cyphernet = { workspace = true, features = ["dns", "p2p-ed25519"] }
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/cob/external.rs heartwood-1.10.3/crates/radicle/src/cob/external.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/cob/external.rs	2026-12-19 20:44:14.025332855 +0000
++++ heartwood-1.10.3/crates/radicle/src/cob/external.rs	2026-12-19 20:44:14.368594164 +0000
+@@ -82,7 +82,7 @@
+ 
+ use std::collections::HashMap;
+ use std::io::Error as IoError;
+-use std::process::{Command, Stdio};
++use aros_compat::process::{Command, Stdio};
+ 
+ use serde::{Deserialize, Serialize};
+ use thiserror::Error;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/cob/patch.rs heartwood-1.10.3/crates/radicle/src/cob/patch.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/cob/patch.rs	2026-12-19 20:44:14.028849655 +0000
++++ heartwood-1.10.3/crates/radicle/src/cob/patch.rs	2026-12-19 20:44:14.374171764 +0000
+@@ -2870,9 +2870,9 @@
+     }
+ }
+ 
+-impl From<RangeDiff> for std::process::Command {
++impl From<RangeDiff> for aros_compat::process::Command {
+     fn from(range_diff: RangeDiff) -> Self {
+-        let mut command = std::process::Command::new(RangeDiff::COMMAND);
++        let mut command = aros_compat::process::Command::new(RangeDiff::COMMAND);
+ 
+         command.arg(RangeDiff::SUBCOMMAND);
+ 
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/git.rs heartwood-1.10.3/crates/radicle/src/git.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/git.rs	2026-12-19 20:44:14.035244655 +0000
++++ heartwood-1.10.3/crates/radicle/src/git.rs	2026-12-19 20:44:14.386826965 +0000
+@@ -3,7 +3,7 @@
+ 
+ use std::io;
+ use std::path::Path;
+-use std::process::Command;
++use aros_compat::process::Command;
+ use std::str::FromStr;
+ 
+ pub use radicle_oid::{Oid, str::ParseOidError};
+@@ -666,7 +666,7 @@
+ pub fn run<S>(
+     working: Option<&std::path::Path>,
+     args: impl IntoIterator<Item = S>,
+-) -> io::Result<std::process::Output>
++) -> io::Result<aros_compat::process::Output>
+ where
+     S: AsRef<std::ffi::OsStr>,
+ {
+@@ -679,7 +679,8 @@
+     );
+ 
+     if let Some(working) = working {
+-        cmd.arg("-C").arg(dunce::canonicalize(working)?);
++        cmd.arg("-C")
++            .arg(aros_compat::path::to_unix(dunce::canonicalize(working)?));
+     }
+ 
+     cmd.args(args).output()
+@@ -703,13 +704,17 @@
+         storage: &R,
+         oids: impl IntoIterator<Item = Oid>,
+         verbosity: Verbosity,
+-    ) -> io::Result<std::process::Output>
++    ) -> io::Result<aros_compat::process::Output>
+     where
+         R: ReadRepository,
+     {
+         let mut args = vec!["fetch-pack".to_string()];
+         args.extend(verbosity.clamp_one().into_flag());
+-        args.push(dunce::canonicalize(storage.path())?.display().to_string());
++        args.push(
++            aros_compat::path::to_unix(dunce::canonicalize(storage.path())?)
++                .display()
++                .to_string(),
++        );
+         args.extend(oids.into_iter().map(|oid| oid.to_string()));
+         run(working, args)
+     }
+@@ -750,9 +755,15 @@
+ pub mod env {
+     /// Set of environment vars to reset git's configuration to default.
+     pub const GIT_DEFAULT_CONFIG: [(&str, &str); 2] = [
+-        ("GIT_CONFIG_GLOBAL", "/dev/null"),
++        ("GIT_CONFIG_GLOBAL", NULL_DEVICE),
+         ("GIT_CONFIG_NOSYSTEM", "1"),
+     ];
++
++    /// The empty file to read in place of a configuration file.
++    #[cfg(not(target_os = "aros"))]
++    const NULL_DEVICE: &str = "/dev/null";
++    #[cfg(target_os = "aros")]
++    const NULL_DEVICE: &str = "NIL:";
+ }
+ 
+ /// The user information used for signing commits and configuring the
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/node/events/upload_pack.rs heartwood-1.10.3/crates/radicle/src/node/events/upload_pack.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/node/events/upload_pack.rs	2026-12-19 20:44:14.054003955 +0000
++++ heartwood-1.10.3/crates/radicle/src/node/events/upload_pack.rs	2026-12-19 20:44:14.407568866 +0000
+@@ -1,6 +1,6 @@
+ use std::fmt;
+ use std::io;
+-use std::process::ExitStatus;
++use aros_compat::process::ExitStatus;
+ 
+ use crate::node::NodeId;
+ use crate::prelude::RepoId;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/node.rs heartwood-1.10.3/crates/radicle/src/node.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/node.rs	2026-12-19 20:44:14.045858555 +0000
++++ heartwood-1.10.3/crates/radicle/src/node.rs	2026-12-19 20:44:14.417637367 +0000
+@@ -26,7 +26,9 @@
+ use std::str::FromStr;
+ use std::{fmt, io, net, thread, time};
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++use aros_compat::net::UnixStream;
++#[cfg(all(unix, not(target_os = "aros")))]
+ use std::os::unix::net::UnixStream;
+ #[cfg(windows)]
+ use uds_windows::UnixStream;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/rad.rs heartwood-1.10.3/crates/radicle/src/rad.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/rad.rs	2026-12-19 20:44:14.063440555 +0000
++++ heartwood-1.10.3/crates/radicle/src/rad.rs	2026-12-19 20:44:14.400012166 +0000
+@@ -106,7 +106,9 @@
+ 
+     {
+         // Push branch to storage.
+-        let stored = dunce::canonicalize(stored.path())?.display().to_string();
++        let stored = aros_compat::path::to_unix(dunce::canonicalize(stored.path())?)
++            .display()
++            .to_string();
+ 
+         // Pushes to default branch to the namespace of the `signer`.
+         let pushspec = git::fmt::refspec::Refspec {
+@@ -224,7 +226,7 @@
+         "internal fetch failed with exit status {status}, stderr and stdout follow:\n{stderr}\n{stdout}"
+     )]
+     FetchGit {
+-        status: std::process::ExitStatus,
++        status: aros_compat::process::ExitStatus,
+         stderr: String,
+         stdout: String,
+     },
+@@ -284,6 +286,7 @@
+         .to_string();
+ 
+         let stored = dunce::canonicalize(storage.repository(proj)?.path())
++            .map(aros_compat::path::to_unix)
+             .map_err(CheckoutError::FetchIo)?
+             .display()
+             .to_string();
+@@ -432,12 +435,12 @@
+     Io(#[from] io::Error),
+ 
+     #[error("exited with status {status}")]
+-    CommandFailure { status: std::process::ExitStatus },
++    CommandFailure { status: aros_compat::process::ExitStatus },
+ }
+ 
+ /// Get the Git repo underlying the current Jujutsu repository.
+ pub fn repo_jj_git_root() -> Result<git::raw::Repository, JujutsuGitRootError> {
+-    let output = std::process::Command::new("jj")
++    let output = aros_compat::process::Command::new("jj")
+         .args(["git", "root"])
+         .output()?;
+ 
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/storage/git/transport/local.rs heartwood-1.10.3/crates/radicle/src/storage/git/transport/local.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/storage/git/transport/local.rs	2026-12-19 20:44:14.067318755 +0000
++++ heartwood-1.10.3/crates/radicle/src/storage/git/transport/local.rs	2026-12-19 20:44:14.423609067 +0000
+@@ -3,7 +3,7 @@
+ pub use url::{Url, UrlError};
+ 
+ use std::cell::RefCell;
+-use std::process;
++use aros_compat::process;
+ use std::str::FromStr;
+ use std::sync::Once;
+ 
+@@ -64,7 +64,7 @@
+ 
+         let mut child = cmd
+             .arg(service)
+-            .arg(&git_dir)
++            .arg(aros_compat::path::to_unix(&git_dir))
+             .stdin(process::Stdio::piped())
+             .stdout(process::Stdio::piped())
+             .stderr(process::Stdio::inherit())
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/storage/git/transport/remote/mock.rs heartwood-1.10.3/crates/radicle/src/storage/git/transport/remote/mock.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/storage/git/transport/remote/mock.rs	2026-12-19 20:44:14.069388355 +0000
++++ heartwood-1.10.3/crates/radicle/src/storage/git/transport/remote/mock.rs	2026-12-19 20:44:14.425244667 +0000
+@@ -5,7 +5,8 @@
+ use std::sync::LazyLock;
+ use std::sync::{Mutex, Once};
+ use std::thread::ThreadId;
+-use std::{process, thread};
++use aros_compat::process;
++use std::thread;
+ 
+ use super::Url;
+ use crate::git;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle/src/storage/git/transport.rs heartwood-1.10.3/crates/radicle/src/storage/git/transport.rs
+--- heartwood-1.10.3.orig/crates/radicle/src/storage/git/transport.rs	2026-12-19 20:44:14.066488855 +0000
++++ heartwood-1.10.3/crates/radicle/src/storage/git/transport.rs	2026-12-19 20:44:14.425908167 +0000
+@@ -1,7 +1,8 @@
+ pub mod local;
+ pub mod remote;
+ 
+-use std::{io, process};
++use aros_compat::process;
++use std::io;
+ 
+ /// A wrapper around a child process' stdin and stdout,
+ /// making it [`io::Read`] and [`io::Write`].
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/Cargo.toml heartwood-1.10.3/crates/radicle-cli/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle-cli/Cargo.toml	2026-12-19 20:44:13.813914755 +0000
++++ heartwood-1.10.3/crates/radicle-cli/Cargo.toml	2026-12-19 20:44:14.233875956 +0000
+@@ -20,6 +20,7 @@
+ tor = ["radicle/tor"]
+ 
+ [dependencies]
++aros-compat = { workspace = true }
+ anyhow = "1"
+ chrono = { workspace = true, features = ["clock", "std"] }
+ clap = { version = "4.5.44", features = ["derive"] }
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/debug.rs heartwood-1.10.3/crates/radicle-cli/src/commands/debug.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/debug.rs	2026-12-19 20:44:13.848909555 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/debug.rs	2026-12-19 20:44:14.172550655 +0000
+@@ -3,7 +3,7 @@
+ use std::collections::{BTreeMap, HashMap};
+ use std::env;
+ use std::path::PathBuf;
+-use std::process::Command;
++use aros_compat::process::Command;
+ 
+ use anyhow::anyhow;
+ use rs_release::get_os_release;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/diff.rs heartwood-1.10.3/crates/radicle-cli/src/commands/diff.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/diff.rs	2026-12-19 20:44:13.849565255 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/diff.rs	2026-12-19 20:44:14.182597155 +0000
+@@ -1,4 +1,5 @@
+-use std::{ffi::OsString, process};
++use aros_compat::process;
++use std::ffi::OsString;
+ 
+ pub fn run(args: Vec<OsString>) -> anyhow::Result<()> {
+     crate::warning::deprecated("rad diff", "git diff");
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/inbox.rs heartwood-1.10.3/crates/radicle-cli/src/commands/inbox.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/inbox.rs	2026-12-19 20:44:13.853612555 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/inbox.rs	2026-12-19 20:44:14.183841455 +0000
+@@ -3,7 +3,7 @@
+ pub use args::Args;
+ 
+ use std::path::Path;
+-use std::process;
++use aros_compat::process;
+ 
+ use localtime::LocalTime;
+ use radicle::cob::TypedId;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/node/control.rs heartwood-1.10.3/crates/radicle-cli/src/commands/node/control.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/node/control.rs	2026-12-19 20:44:13.862037855 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/node/control.rs	2026-12-19 20:44:14.193182555 +0000
+@@ -2,7 +2,8 @@
+ use std::ffi::OsString;
+ use std::fs::File;
+ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
+-use std::{path::Path, process, thread, time};
++use aros_compat::process;
++use std::{path::Path, thread, time};
+ 
+ use anyhow::{Context, anyhow};
+ use localtime::LocalTime;
+@@ -71,6 +72,10 @@
+             .stdout(process::Stdio::from(log_file.try_clone()?))
+             .stderr(process::Stdio::from(log_file));
+ 
++        // The node stays behind when this program ends.
++        #[cfg(target_os = "aros")]
++        command.detached();
++
+         #[cfg(windows)]
+         {
+             use radicle_windows::process::creation_flags::*;
+@@ -153,7 +158,7 @@
+ }
+ 
+ pub fn logs(lines: usize, follow: Option<time::Duration>, profile: &Profile) -> anyhow::Result<()> {
+-    let logs_path = profile.home.node().join("node.log");
++    let logs_path = LogRotatorFileSystem::from_profile(profile).readable();
+     let mut file = File::open(logs_path.clone())
+         .map(BufReader::new)
+         .with_context(|| {
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/node/logs.rs heartwood-1.10.3/crates/radicle-cli/src/commands/node/logs.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/node/logs.rs	2026-12-19 20:44:13.862541755 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/node/logs.rs	2026-12-19 20:44:14.194858655 +0000
+@@ -101,6 +101,22 @@
+             .map(|res| res.is_some())
+     }
+ 
++    /// The log file to read: the current one, or the newest numbered one
++    /// where the file system could not link the current name to it.
++    pub fn readable(self) -> PathBuf {
++        let current = self.rotator.current();
++        if current.exists() {
++            return current;
++        }
++        match self.existing_logs().peek() {
++            Some(suffix) => self
++                .rotator
++                .base
++                .join(LogRotator::NODE_LOG_OLD_PREFIX.to_owned() + suffix.to_string().as_str()),
++            None => current,
++        }
++    }
++
+     fn parse_suffix(filename: String) -> Option<u16> {
+         filename
+             .strip_prefix(LogRotator::NODE_LOG_OLD_PREFIX)
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/node.rs heartwood-1.10.3/crates/radicle-cli/src/commands/node.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/node.rs	2026-12-19 20:44:13.860789155 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/node.rs	2026-12-19 20:44:14.195644955 +0000
+@@ -5,7 +5,8 @@
+ mod logs;
+ pub mod routing;
+ 
+-use std::{process, time};
++use aros_compat::process;
++use std::time;
+ 
+ use radicle::node::Handle as _;
+ use radicle::node::Node;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/patch/diff.rs heartwood-1.10.3/crates/radicle-cli/src/commands/patch/diff.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/patch/diff.rs	2026-12-19 20:44:13.867971855 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/patch/diff.rs	2026-12-19 20:44:14.196517255 +0000
+@@ -1,4 +1,4 @@
+-use std::process;
++use aros_compat::process;
+ 
+ use radicle::cob::patch;
+ use radicle::storage::git::Repository;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/commands/patch/show.rs heartwood-1.10.3/crates/radicle-cli/src/commands/patch/show.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/commands/patch/show.rs	2026-12-19 20:44:13.870810455 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/commands/patch/show.rs	2026-12-19 20:44:14.200097855 +0000
+@@ -1,4 +1,4 @@
+-use std::process;
++use aros_compat::process;
+ 
+ use radicle::cob::patch;
+ use radicle::git;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/git.rs heartwood-1.10.3/crates/radicle-cli/src/git.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/git.rs	2026-12-19 20:44:13.882748155 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/git.rs	2026-12-19 20:44:14.214001755 +0000
+@@ -11,7 +11,7 @@
+ use std::io::Write;
+ use std::ops::{Deref, DerefMut};
+ use std::path::{Path, PathBuf};
+-use std::process::Command;
++use aros_compat::process::Command;
+ use std::str::FromStr;
+ 
+ use anyhow::Context as _;
+@@ -221,7 +221,7 @@
+ pub fn git<S: AsRef<std::ffi::OsStr>>(
+     repo: &std::path::Path,
+     args: impl IntoIterator<Item = S>,
+-) -> anyhow::Result<std::process::Output> {
++) -> anyhow::Result<aros_compat::process::Output> {
+     let output = radicle::git::run(Some(repo), args)?;
+ 
+     if !output.status.success() {
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/main.rs heartwood-1.10.3/crates/radicle-cli/src/main.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/main.rs	2026-12-19 20:44:13.883869655 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/main.rs	2026-12-19 20:44:14.214408755 +0000
+@@ -2,7 +2,8 @@
+ use std::fmt::Display;
+ use std::io;
+ use std::io::Write;
+-use std::{io::ErrorKind, process};
++use aros_compat::process;
++use std::io::ErrorKind;
+ 
+ use anyhow::anyhow;
+ use clap::builder::Styles;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-cli/src/pager.rs heartwood-1.10.3/crates/radicle-cli/src/pager.rs
+--- heartwood-1.10.3.orig/crates/radicle-cli/src/pager.rs	2026-12-19 20:44:13.884136455 +0000
++++ heartwood-1.10.3/crates/radicle-cli/src/pager.rs	2026-12-19 20:44:14.216361355 +0000
+@@ -1,5 +1,5 @@
+ use std::io;
+-use std::process::{Command, Stdio};
++use aros_compat::process::{Command, Stdio};
+ 
+ use radicle_term::element;
+ use radicle_term::{Constraint, Element};
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-crypto/Cargo.toml heartwood-1.10.3/crates/radicle-crypto/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle-crypto/Cargo.toml	2026-12-19 20:44:13.909785255 +0000
++++ heartwood-1.10.3/crates/radicle-crypto/Cargo.toml	2026-12-19 20:44:14.250017157 +0000
+@@ -40,6 +40,9 @@
+ curve25519-dalek = { version = "4", default-features = false, features = ["zeroize"] }
+ ed25519-dalek = { version = "2", default-features = false, features = ["zeroize"] }
+ 
++[target.'cfg(target_os = "aros")'.dependencies]
++aros-compat = { workspace = true }
++
+ [target.'cfg(windows)'.dependencies]
+ winpipe = { workspace = true }
+ 
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-crypto/src/ssh/agent.rs heartwood-1.10.3/crates/radicle-crypto/src/ssh/agent.rs
+--- heartwood-1.10.3.orig/crates/radicle-crypto/src/ssh/agent.rs	2026-12-19 20:44:13.912442055 +0000
++++ heartwood-1.10.3/crates/radicle-crypto/src/ssh/agent.rs	2026-12-19 20:44:14.252551457 +0000
+@@ -17,7 +17,10 @@
+ 
+ use crate::{PublicKey, Signature, SigningKey, VerifyingKey};
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++use aros_compat::net::UnixStream as Stream;
++
++#[cfg(all(unix, not(target_os = "aros")))]
+ use std::os::unix::net::UnixStream as Stream;
+ 
+ #[cfg(windows)]
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/Cargo.toml heartwood-1.10.3/crates/radicle-node/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle-node/Cargo.toml	2026-12-19 20:44:13.941127855 +0000
++++ heartwood-1.10.3/crates/radicle-node/Cargo.toml	2026-12-19 20:44:14.280524159 +0000
+@@ -19,6 +19,7 @@
+ tor = ["cyphernet/tor", "radicle/tor", "radicle-protocol/tor"]
+ 
+ [dependencies]
++aros-compat = { workspace = true }
+ backtrace = { workspace = true, optional = true }
+ bytes = { workspace = true }
+ crossbeam-channel = "0.5.6"
+@@ -53,6 +54,10 @@
+ radicle-windows = { workspace = true }
+ uds_windows = { workspace = true }
+ 
++# AROS: mio's poll(2) selector there is complete only with "os-ext".
++[target.'cfg(target_os = "aros")'.dependencies]
++mio = { version = "1", features = ["os-ext"] }
++
+ [dev-dependencies]
+ mio = { version = "1", features = ["os-ext"] }
+ qcheck = { workspace = true }
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/control.rs heartwood-1.10.3/crates/radicle-node/src/control.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/control.rs	2026-12-19 20:44:13.941554555 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/control.rs	2026-12-19 20:44:14.281187759 +0000
+@@ -5,7 +5,9 @@
+ use std::path::PathBuf;
+ use std::{io, net, time};
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++use aros_compat::net::{UnixListener, UnixStream};
++#[cfg(all(unix, not(target_os = "aros")))]
+ use std::os::unix::net::{UnixListener, UnixStream};
+ #[cfg(windows)]
+ use uds_windows::{UnixListener, UnixStream};
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/main.rs heartwood-1.10.3/crates/radicle-node/src/main.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/main.rs	2026-12-19 20:44:13.942579855 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/main.rs	2026-12-19 20:44:14.281735259 +0000
+@@ -1,7 +1,7 @@
+ use std::io;
+ use std::net::SocketAddr;
+ use std::path::PathBuf;
+-use std::process::exit;
++use aros_compat::process::exit;
+ use std::str::FromStr;
+ 
+ use thiserror::Error;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/reactor/transport.rs heartwood-1.10.3/crates/radicle-node/src/reactor/transport.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/reactor/transport.rs	2026-12-19 20:44:13.944897855 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/reactor/transport.rs	2026-12-19 20:44:14.282914459 +0000
+@@ -295,6 +295,13 @@
+ 
+         loop {
+             match self.session.read(self.read_buffer.as_mut()) {
++                // The peer closed the connection. The poll of AROS reports
++                // that as readable for as long as the socket is there, not
++                // once, so the transport has to end here.
++                #[cfg(target_os = "aros")]
++                Ok(0) if self.state == TransportState::Active => {
++                    events.push(self.terminate(io::Error::from(ConnectionReset)));
++                }
+                 Ok(0) => {}
+                 Ok(len) => {
+                     events.push(SessionEvent::Data(self.read_buffer[..len].to_vec()));
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/runtime/handle.rs heartwood-1.10.3/crates/radicle-node/src/runtime/handle.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/runtime/handle.rs	2026-12-19 20:44:13.945901555 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/runtime/handle.rs	2026-12-19 20:44:14.284810359 +0000
+@@ -6,7 +6,9 @@
+ use std::sync::mpsc;
+ use std::{fmt, io, time};
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++use aros_compat::net::UnixStream;
++#[cfg(all(unix, not(target_os = "aros")))]
+ use std::os::unix::net::UnixStream;
+ #[cfg(windows)]
+ use uds_windows::UnixStream;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/runtime.rs heartwood-1.10.3/crates/radicle-node/src/runtime.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/runtime.rs	2026-12-19 20:44:13.945137655 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/runtime.rs	2026-12-19 20:44:14.285510759 +0000
+@@ -5,9 +5,11 @@
+ use std::path::PathBuf;
+ use std::str::FromStr as _;
+ use std::sync::mpsc;
+-use std::{fs, io, net};
++use std::{io, net};
+ 
+-#[cfg(unix)]
++#[cfg(target_os = "aros")]
++use aros_compat::net::UnixListener;
++#[cfg(all(unix, not(target_os = "aros")))]
+ use std::os::unix::net::UnixListener;
+ #[cfg(windows)]
+ use uds_windows::UnixListener;
+@@ -301,7 +303,10 @@
+         // node is shutting down.
+ 
+         // Remove control socket file, but don't freak out if it's not there anymore.
+-        remove.map(|path| fs::remove_file(path).ok());
++        #[cfg(not(target_os = "aros"))]
++        remove.map(|path| std::fs::remove_file(path).ok());
++        #[cfg(target_os = "aros")]
++        remove.map(|path| aros_compat::net::remove_socket_file(path).ok());
+ 
+         log::debug!(target: "node", "Node shutdown completed for {}", self.id);
+ 
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/wire.rs heartwood-1.10.3/crates/radicle-node/src/wire.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/wire.rs	2026-12-19 20:44:13.952072355 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/wire.rs	2026-12-19 20:44:14.288502459 +0000
+@@ -1146,10 +1146,21 @@
+     let addr = {
+         use std::net::ToSocketAddrs as _;
+ 
+-        inet_addr
+-            .to_socket_addrs()?
+-            .next()
+-            .ok_or(io::ErrorKind::AddrNotAvailable)?
++        let mut addrs = inet_addr.to_socket_addrs()?;
++
++        // The resolver of AROS does not put the addresses this host can
++        // reach first: a name with both kinds of address gives the IPv6 one
++        // first, also where there is no IPv6 route. An IPv4 address is
++        // taken when there is one.
++        #[cfg(target_os = "aros")]
++        let first = {
++            let all: Vec<net::SocketAddr> = addrs.collect();
++            all.iter().find(|a| a.is_ipv4()).or(all.first()).copied()
++        };
++        #[cfg(not(target_os = "aros"))]
++        let first = addrs.next();
++
++        first.ok_or(io::ErrorKind::AddrNotAvailable)?
+     };
+ 
+     // NOTE: Previously, here was a note about setting the timeout for connecting
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/worker/garbage.rs heartwood-1.10.3/crates/radicle-node/src/worker/garbage.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/worker/garbage.rs	2026-12-19 20:44:13.954287955 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/worker/garbage.rs	2026-12-19 20:44:14.289164060 +0000
+@@ -1,4 +1,4 @@
+-use std::process::{Command, ExitStatus, Stdio};
++use aros_compat::process::{Command, ExitStatus, Stdio};
+ use std::{fmt, io};
+ 
+ use radicle::prelude::RepoId;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-node/src/worker/upload_pack.rs heartwood-1.10.3/crates/radicle-node/src/worker/upload_pack.rs
+--- heartwood-1.10.3.orig/crates/radicle-node/src/worker/upload_pack.rs	2026-12-19 20:44:13.954607855 +0000
++++ heartwood-1.10.3/crates/radicle-node/src/worker/upload_pack.rs	2026-12-19 20:44:14.290632860 +0000
+@@ -1,6 +1,6 @@
+ use std::io;
+ use std::io::{Read, Write};
+-use std::process::{Command, ExitStatus, Stdio};
++use aros_compat::process::{Command, ExitStatus, Stdio};
+ use std::time::{Duration, Instant};
+ 
+ use fetch::{ByteSlice as _, RemoteProgress};
+@@ -94,7 +94,10 @@
+     #[cfg(windows)]
+     let job = radicle_windows::jobs::Job::for_child(&child)?;
+ 
+-    let mut stdin = child.stdin.take().unwrap();
++    // The reader thread below takes the child's standard input with it, so
++    // that the child sees the end of its input when the reader is done: not
++    // every system can stop the child otherwise.
++    let stdin = std::sync::Mutex::new(child.stdin.take());
+     let mut stdout = io::BufReader::new(child.stdout.take().unwrap());
+     let reporter = std::sync::Mutex::new(Reporter::new(header.repo, remote, emitter.clone(), send));
+ 
+@@ -123,6 +126,11 @@
+         });
+ 
+         let reader = thread::spawn_scoped(nid, "upload-pack", s, || {
++            let mut stdin = stdin
++                .lock()
++                .expect("FATAL: upload_pack poisoned lock")
++                .take()
++                .expect("the child's standard input is taken once");
+             let mut buffer = [0; u16::MAX as usize + 1];
+             loop {
+                 match recv.read(&mut buffer) {
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-remote-helper/Cargo.toml heartwood-1.10.3/crates/radicle-remote-helper/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle-remote-helper/Cargo.toml	2026-12-19 20:44:13.979335855 +0000
++++ heartwood-1.10.3/crates/radicle-remote-helper/Cargo.toml	2026-12-19 20:44:14.320009361 +0000
+@@ -15,6 +15,7 @@
+ path = "src/main.rs"
+ 
+ [dependencies]
++aros-compat = { workspace = true }
+ dunce = { workspace = true }
+ log = { workspace = true }
+ radicle = { workspace = true }
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-remote-helper/src/fetch.rs heartwood-1.10.3/crates/radicle-remote-helper/src/fetch.rs
+--- heartwood-1.10.3.orig/crates/radicle-remote-helper/src/fetch.rs	2026-12-19 20:44:13.979959555 +0000
++++ heartwood-1.10.3/crates/radicle-remote-helper/src/fetch.rs	2026-12-19 20:44:14.320678561 +0000
+@@ -1,5 +1,6 @@
+ use std::str::FromStr;
+-use std::{io, process::ExitStatus};
++use aros_compat::process::ExitStatus;
++use std::io;
+ 
+ use thiserror::Error;
+ 
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-remote-helper/src/main.rs heartwood-1.10.3/crates/radicle-remote-helper/src/main.rs
+--- heartwood-1.10.3.orig/crates/radicle-remote-helper/src/main.rs	2026-12-19 20:44:13.980717855 +0000
++++ heartwood-1.10.3/crates/radicle-remote-helper/src/main.rs	2026-12-19 20:44:14.321146061 +0000
+@@ -24,7 +24,7 @@
+ 
+ use std::io::{self, BufRead, Write};
+ use std::path::PathBuf;
+-use std::process;
++use aros_compat::process;
+ use std::str::FromStr;
+ use std::{env, fmt};
+ 
+@@ -51,6 +51,15 @@
+ };
+ 
+ fn main() {
++    // On AROS git uses unix paths, and this program and its libgit2 do not.
++    #[cfg(target_os = "aros")]
++    for var in ["GIT_DIR", "GIT_WORK_TREE"] {
++        if let Some(path) = env::var_os(var) {
++            // SAFETY: No other threads have been started yet.
++            unsafe { env::set_var(var, aros_compat::path::from_unix(path)) };
++        }
++    }
++
+     let mut args = env::args();
+ 
+     if let Some(lvl) = radicle_log::env_level() {
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-remote-helper/src/push.rs heartwood-1.10.3/crates/radicle-remote-helper/src/push.rs
+--- heartwood-1.10.3.orig/crates/radicle-remote-helper/src/push.rs	2026-12-19 20:44:13.981284955 +0000
++++ heartwood-1.10.3/crates/radicle-remote-helper/src/push.rs	2026-12-19 20:44:14.321701661 +0000
+@@ -4,7 +4,7 @@
+ mod error;
+ 
+ use std::collections::HashMap;
+-use std::process::ExitStatus;
++use aros_compat::process::ExitStatus;
+ use std::str::FromStr;
+ use std::{assert_eq, io};
+ 
+@@ -1052,7 +1052,9 @@
+     expected_refs: &[String],
+     git: &impl GitService,
+ ) -> Result<(), Error> {
+-    let path = dunce::canonicalize(stored.path())?.display().to_string();
++    let path = aros_compat::path::to_unix(dunce::canonicalize(stored.path())?)
++        .display()
++        .to_string();
+     // Nb. The *force* indicator (`+`) is processed by Git tooling before we even reach this code.
+     // This happens during the `list for-push` phase.
+     let refspec = git::fmt::refspec::Refspec { src, dst, force };
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-remote-helper/src/service.rs heartwood-1.10.3/crates/radicle-remote-helper/src/service.rs
+--- heartwood-1.10.3.orig/crates/radicle-remote-helper/src/service.rs	2026-12-19 20:44:13.982690255 +0000
++++ heartwood-1.10.3/crates/radicle-remote-helper/src/service.rs	2026-12-19 20:44:14.322144261 +0000
+@@ -1,7 +1,7 @@
+ use std::io;
+ use std::io::IsTerminal;
+ use std::path::Path;
+-use std::process;
++use aros_compat::process;
+ 
+ use radicle::Profile;
+ use radicle::explorer::ExplorerResource;
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-signals/Cargo.toml heartwood-1.10.3/crates/radicle-signals/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle-signals/Cargo.toml	2026-12-19 20:44:13.984236555 +0000
++++ heartwood-1.10.3/crates/radicle-signals/Cargo.toml	2026-12-19 20:44:14.324644462 +0000
+@@ -8,10 +8,13 @@
+ repository.workspace = true
+ rust-version.workspace = true
+ 
+-[target.'cfg(unix)'.dependencies]
++[target.'cfg(all(unix, not(target_os = "aros")))'.dependencies]
+ libc = { workspace = true }
+ signals_receipts = { version = "0.2.0", features = ["channel_notify_facility"] }
+ 
++[target.'cfg(target_os = "aros")'.dependencies]
++libc = { workspace = true }
++
+ [target.'cfg(windows)'.dependencies.windows]
+ workspace = true
+ features = [
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-signals/src/aros.rs heartwood-1.10.3/crates/radicle-signals/src/aros.rs
+--- heartwood-1.10.3.orig/crates/radicle-signals/src/aros.rs	1970-01-01 00:00:00.000000000 +0000
++++ heartwood-1.10.3/crates/radicle-signals/src/aros.rs	2026-12-19 20:44:14.325209662 +0000
+@@ -0,0 +1,124 @@
++//! Signal handling for AROS.
++//!
++//! The AROS C library delivers `SIGINT` for a break (Ctrl-C) and can raise
++//! `SIGTERM` and `SIGHUP`; there is no `SIGWINCH`. The handler only posts a
++//! semaphore, and a thread turns the receipts into [`Signal`]s on the
++//! notification channel.
++
++use std::io;
++use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
++use std::sync::{mpsc, Mutex};
++use std::thread;
++
++use crate::*;
++
++/// The signals handled, and the bit each one sets in [`PENDING`].
++const SIGNALS: [(libc::c_int, Signal); 3] = [
++    (libc::SIGINT, Signal::Interrupt),
++    (libc::SIGTERM, Signal::Terminate),
++    (libc::SIGHUP, Signal::Hangup),
++];
++
++static mut SEMAPHORE: libc::sem_t = unsafe { core::mem::zeroed() };
++static READY: AtomicBool = AtomicBool::new(false);
++static PENDING: AtomicU32 = AtomicU32::new(0);
++/// Where receipts are sent; `None` while handling is not installed.
++static NOTIFY: Mutex<Option<mpsc::SyncSender<Signal>>> = Mutex::new(None);
++/// Whether the receipt thread has been started.
++static THREAD: AtomicBool = AtomicBool::new(false);
++
++extern "C" fn handler(signum: libc::c_int) {
++    // Only atomic operations and a semaphore post, which a signal handler
++    // may do.
++    for (bit, (number, _)) in SIGNALS.iter().enumerate() {
++        if *number == signum {
++            PENDING.fetch_or(1 << bit, Ordering::SeqCst);
++        }
++    }
++    if READY.load(Ordering::SeqCst) {
++        unsafe {
++            let _ = libc::sem_post(&raw mut SEMAPHORE);
++        }
++    }
++}
++
++fn set_action(signum: libc::c_int, action: usize) -> io::Result<()> {
++    unsafe {
++        let mut new: libc::sigaction = core::mem::zeroed();
++        new.sa_sigaction = action;
++        new.sa_flags = libc::SA_RESTART;
++        if libc::sigaction(signum, &new, core::ptr::null_mut()) == -1 {
++            return Err(io::Error::last_os_error());
++        }
++    }
++    Ok(())
++}
++
++fn receipts() {
++    loop {
++        // The only realistic error is EINTR, which is restartable.
++        while unsafe { libc::sem_wait(&raw mut SEMAPHORE) } == -1 {}
++
++        let pending = PENDING.swap(0, Ordering::SeqCst);
++        let notify = NOTIFY.lock().unwrap_or_else(|e| e.into_inner()).clone();
++        if let Some(notify) = notify {
++            for (bit, (_, signal)) in SIGNALS.iter().enumerate() {
++                if pending & (1 << bit) != 0 && notify.send(*signal).is_err() {
++                    break;
++                }
++            }
++        }
++    }
++}
++
++/// Install global signal handlers, with notifications sent to the given
++/// `notify` channel.
++pub fn install(notify: mpsc::SyncSender<Signal>) -> io::Result<()> {
++    let mut installed = NOTIFY.lock().unwrap_or_else(|e| e.into_inner());
++    if installed.is_some() {
++        return Err(already_installed());
++    }
++
++    if !READY.load(Ordering::SeqCst) {
++        if unsafe { libc::sem_init(&raw mut SEMAPHORE, 0, 0) } == -1 {
++            return Err(io::Error::last_os_error());
++        }
++        READY.store(true, Ordering::SeqCst);
++    }
++    if !THREAD.swap(true, Ordering::SeqCst) {
++        thread::Builder::new()
++            .name("signals-receipt".to_owned())
++            .spawn(receipts)?;
++    }
++
++    for (number, _) in SIGNALS {
++        set_action(number, handler as usize)?;
++    }
++    *installed = Some(notify);
++
++    Ok(())
++}
++
++/// Uninstall global signal handlers.
++pub fn uninstall() -> io::Result<()> {
++    let mut installed = NOTIFY.lock().unwrap_or_else(|e| e.into_inner());
++    if installed.is_none() {
++        return Err(io::Error::new(
++            io::ErrorKind::NotFound,
++            "signal handling is already uninstalled",
++        ));
++    }
++
++    for (number, _) in SIGNALS {
++        set_action(number, libc::SIG_DFL)?;
++    }
++    *installed = None;
++
++    Ok(())
++}
++
++/// Do [`uninstall()`]. The receipt thread stays, waiting, for a later
++/// [`install()`]; the system ends it with the program.
++pub fn finish() -> io::Result<()> {
++    uninstall()
++}
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-signals/src/lib.rs heartwood-1.10.3/crates/radicle-signals/src/lib.rs
+--- heartwood-1.10.3.orig/crates/radicle-signals/src/lib.rs	2026-12-19 20:44:13.984804055 +0000
++++ heartwood-1.10.3/crates/radicle-signals/src/lib.rs	2026-12-19 20:44:14.326109862 +0000
+@@ -1,11 +1,17 @@
+ use std::io;
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ mod unix;
+ 
+-#[cfg(unix)]
++#[cfg(all(unix, not(target_os = "aros")))]
+ pub use unix::*;
+ 
++#[cfg(target_os = "aros")]
++mod aros;
++
++#[cfg(target_os = "aros")]
++pub use aros::*;
++
+ #[cfg(windows)]
+ mod windows;
+ 
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-term/Cargo.toml heartwood-1.10.3/crates/radicle-term/Cargo.toml
+--- heartwood-1.10.3.orig/crates/radicle-term/Cargo.toml	2026-12-19 20:44:14.012624755 +0000
++++ heartwood-1.10.3/crates/radicle-term/Cargo.toml	2026-12-19 20:44:14.351960663 +0000
+@@ -12,6 +12,7 @@
+ default = ["git2"]
+ 
+ [dependencies]
++aros-compat = { workspace = true }
+ anstyle-query = "1.0.0"
+ crossterm = "0.29.0"
+ indicatif = { version = "0.18.0" }
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-term/src/ansi/color.rs heartwood-1.10.3/crates/radicle-term/src/ansi/color.rs
+--- heartwood-1.10.3.orig/crates/radicle-term/src/ansi/color.rs	2026-12-19 20:44:14.014548155 +0000
++++ heartwood-1.10.3/crates/radicle-term/src/ansi/color.rs	2026-12-19 20:44:14.355621763 +0000
+@@ -56,7 +56,32 @@
+             Color::Magenta => write!(f, "5"),
+             Color::Cyan => write!(f, "6"),
+             Color::White => write!(f, "7"),
++            // The AROS console has the eight basic colours only, and takes
++            // the parts of an extended colour sequence for attributes of
++            // their own: the nearest basic colour is used.
++            #[cfg(target_os = "aros")]
++            Color::Fixed(num) => {
++                let basic = match num {
++                    0..=7 => num,
++                    8..=15 => num - 8,
++                    16..=231 => {
++                        let c = num - 16;
++                        let (r, g, b) = (c / 36, (c / 6) % 6, c % 6);
++                        (r >= 3) as u8 | ((g >= 3) as u8) << 1 | ((b >= 3) as u8) << 2
++                    }
++                    244..=255 => 7,
++                    _ => 0,
++                };
++                write!(f, "{basic}")
++            }
++            #[cfg(target_os = "aros")]
++            Color::RGB(r, g, b) => {
++                let basic = (r >= 128) as u8 | ((g >= 128) as u8) << 1 | ((b >= 128) as u8) << 2;
++                write!(f, "{basic}")
++            }
++            #[cfg(not(target_os = "aros"))]
+             Color::Fixed(num) => write!(f, "8;5;{num}"),
++            #[cfg(not(target_os = "aros"))]
+             Color::RGB(r, g, b) => write!(f, "8;2;{r};{g};{b}"),
+         }
+     }
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-term/src/editor.rs heartwood-1.10.3/crates/radicle-term/src/editor.rs
+--- heartwood-1.10.3.orig/crates/radicle-term/src/editor.rs	2026-12-19 20:44:14.016732155 +0000
++++ heartwood-1.10.3/crates/radicle-term/src/editor.rs	2026-12-19 20:44:14.354436063 +0000
+@@ -2,7 +2,7 @@
+ use std::io::IsTerminal;
+ use std::io::Write;
+ use std::path::{Path, PathBuf};
+-use std::process;
++use aros_compat::process;
+ use std::{env, fs, io};
+ 
+ /// Allows for text input in the configured editor.
+@@ -154,6 +154,13 @@
+ 
+         let stdin = if io::stdin().is_terminal() {
+             process::Stdio::inherit()
++        } else if cfg!(target_os = "aros") {
++            // The console window of the shell the program was started from.
++            let tty = fs::OpenOptions::new()
++                .read(true)
++                .write(true)
++                .open("CONSOLE:")?;
++            process::Stdio::from(tty)
+         } else if cfg!(unix) {
+             // If standard input is not a terminal device, the editor won't work correctly.
+             // In that case, we use the terminal device, eg. `/dev/tty` as standard input.
+@@ -273,7 +280,7 @@
+ ///  - <https://learn.microsoft.com/windows-server/administration/windows-commands/where>
+ #[cfg(windows)]
+ fn exists(cmd: &str) -> bool {
+-    std::process::Command::new("where.exe")
++    aros_compat::process::Command::new("where.exe")
+         .arg("/q")
+         .arg("$PATH:".to_owned() + cmd)
+         .output()
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-term/src/io.rs heartwood-1.10.3/crates/radicle-term/src/io.rs
+--- heartwood-1.10.3.orig/crates/radicle-term/src/io.rs	2026-12-19 20:44:14.017885855 +0000
++++ heartwood-1.10.3/crates/radicle-term/src/io.rs	2026-12-19 20:44:14.357726663 +0000
+@@ -1,8 +1,9 @@
+ use std::ffi::OsStr;
+ use std::fmt::Write;
+-use std::process::Stdio;
++use aros_compat::process::Stdio;
+ use std::sync::LazyLock;
+-use std::{env, fmt, io, process};
++use aros_compat::process;
++use std::{env, fmt, io};
+ 
+ use inquire::InquireError;
+ use inquire::ui::{ErrorMessageRenderConfig, StyleSheet, Styled};
+diff -ruN -x target -x Cargo.lock -x '*.orig' -x '*.rej' -x '.*-fetched' -x '.*.unpacked' -x '.*.applied' -x '*-aros.diff' heartwood-1.10.3.orig/crates/radicle-term/src/spinner.rs heartwood-1.10.3/crates/radicle-term/src/spinner.rs
+--- heartwood-1.10.3.orig/crates/radicle-term/src/spinner.rs	2026-12-19 20:44:14.018579455 +0000
++++ heartwood-1.10.3/crates/radicle-term/src/spinner.rs	2026-12-19 20:44:14.359548263 +0000
+@@ -184,7 +184,7 @@
+                                     Paint::red("<canceled>")
+                                 )
+                                 .ok();
+-                                std::process::exit(-1);
++                                aros_compat::process::exit(-1);
+                             }
+                             Ok(_) => {}
+                             Err(_) => {}
