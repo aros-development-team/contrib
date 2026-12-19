@@ -1,5 +1,6 @@
---- git-2.55.0/abspath.c	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/abspath.c	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/abspath.c git-2.55.0.aros/abspath.c
+--- git-2.55.0/abspath.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/abspath.c	2026-11-30 15:59:08.568032936 +0000
 @@ -10,6 +10,15 @@
  int is_directory(const char *path)
  {
@@ -16,8 +17,9 @@
  	return (!stat(path, &st) && S_ISDIR(st.st_mode));
  }
  
---- git-2.55.0/abspath.c.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/abspath.c.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/abspath.c.orig git-2.55.0.aros/abspath.c.orig
+--- git-2.55.0/abspath.c.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/abspath.c.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,327 @@
 +#include "git-compat-util.h"
 +#include "abspath.h"
@@ -346,8 +348,9 @@
 +	} else
 +		strbuf_realpath(sb, path, 1);
 +}
---- git-2.55.0/builtin/name-rev.c	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/builtin/name-rev.c	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/builtin/name-rev.c git-2.55.0.aros/builtin/name-rev.c
+--- git-2.55.0/builtin/name-rev.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/builtin/name-rev.c	2026-11-30 15:59:08.568032936 +0000
 @@ -285,7 +285,7 @@
  };
  
@@ -375,15 +378,25 @@
  		while (getline_fn(&scratch_buf, stdin) != EOF) {
  			name_rev_line(scratch_buf.buf, &cmd);
  			/*
---- git-2.55.0/common-main.c	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/common-main.c	2026-07-26 23:54:06.241252723 +0100
-@@ -1,11 +1,19 @@
+diff -ruN -X ./exclude.patterns git-2.55.0/common-main.c git-2.55.0.aros/common-main.c
+--- git-2.55.0/common-main.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/common-main.c	2026-12-19 20:42:02.074979592 +0000
+@@ -1,11 +1,33 @@
  #include "git-compat-util.h"
  #include "common-init.h"
  
 +#ifdef __AROS__
 +#include <proto/exec.h>
 +struct Library *SocketBase = NULL;
++
++/* The library holds a signal of the task that opened it until it is closed. */
++static void aros_close_socketbase(void)
++{
++	if (SocketBase) {
++		CloseLibrary(SocketBase);
++		SocketBase = NULL;
++	}
++}
 +#endif
 +
  int main(int argc, const char **argv)
@@ -394,12 +407,18 @@
  	init_git(argv);
 +#ifdef __AROS__
 +	if ((SocketBase = OpenLibrary("bsdsocket.library", 4)) != NULL)
++		atexit(aros_close_socketbase);
++	else
++		fprintf(stderr, "git: bsdsocket.library is not available: "
++			"the TCP/IP stack has to be running\n");
++	if (SocketBase != NULL)
 +#endif
  	result = cmd_main(argc, argv);
  
  	/* Not exit(3), but a wrapper calling our common_exit() */
---- git-2.55.0/common-main.c.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/common-main.c.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/common-main.c.orig git-2.55.0.aros/common-main.c.orig
+--- git-2.55.0/common-main.c.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/common-main.c.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,13 @@
 +#include "git-compat-util.h"
 +#include "common-init.h"
@@ -414,21 +433,68 @@
 +	/* Not exit(3), but a wrapper calling our common_exit() */
 +	exit(result);
 +}
---- git-2.55.0/compat/poll/poll.c	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/compat/poll/poll.c	2026-07-26 23:54:06.241252723 +0100
-@@ -49,6 +49,10 @@
+diff -ruN -X ./exclude.patterns git-2.55.0/compat/poll/poll.c git-2.55.0.aros/compat/poll/poll.c
+--- git-2.55.0/compat/poll/poll.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/compat/poll/poll.c	2026-12-19 17:43:37.482496872 +0000
+@@ -49,6 +49,13 @@
  # include <stdio.h>
  # include <conio.h>
  #else
 +# if defined(__AROS__)
++#  include <proto/exec.h>
++#  include <proto/fd.h>
++#  include <libraries/fd.h>
 +#  include <proto/socket.h>
 +#  include <string.h>
 +# endif
  # include <sys/time.h>
  # include <sys/socket.h>
  # ifndef NO_SYS_SELECT_H
---- git-2.55.0/compat/poll/poll.c.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/compat/poll/poll.c.orig	2026-07-26 23:54:06.241252723 +0100
+@@ -398,6 +405,41 @@
+ 	}
+     }
+ 
++#ifdef __AROS__
++  /* select() is the network library's and knows its sockets only. A file
++     or a pipe cannot be asked whether a read or a write would block: when
++     the set has any, they are reported ready for what was asked of them,
++     and the read or write that follows waits where it has to. */
++  {
++    static struct Library *FDBase;
++    int others = 0;
++
++    if (!FDBase)
++      FDBase = OpenLibrary ("fd.library", 51);
++
++    for (i = 0; i < nfd; i++)
++      if (pfd[i].fd >= 0
++	  && (!FDBase || FD_GetOwner (pfd[i].fd) != FD_OWNER_BSDSOCKET))
++	others++;
++
++    if (others)
++      {
++	rc = 0;
++	for (i = 0; i < nfd; i++)
++	  {
++	    pfd[i].revents = 0;
++	    if (pfd[i].fd >= 0
++		&& (!FDBase || FD_GetOwner (pfd[i].fd) != FD_OWNER_BSDSOCKET))
++	      pfd[i].revents = pfd[i].events
++		& (POLLIN | POLLRDNORM | POLLOUT | POLLWRNORM);
++	    if (pfd[i].revents)
++	      rc++;
++	  }
++	return rc;
++      }
++  }
++#endif
++
+   /* examine fd sets */
+   rc = select (maxfd + 1, &rfds, &wfds, &efds, ptv);
+   if (rc < 0)
+diff -ruN -X ./exclude.patterns git-2.55.0/compat/poll/poll.c.orig git-2.55.0.aros/compat/poll/poll.c.orig
+--- git-2.55.0/compat/poll/poll.c.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/compat/poll/poll.c.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,610 @@
 +/* Emulation for poll(2)
 +   Contributed by Paolo Bonzini.
@@ -1040,8 +1106,9 @@
 +  return rc;
 +#endif
 +}
---- git-2.55.0/compat/posix.h	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/compat/posix.h	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/compat/posix.h git-2.55.0.aros/compat/posix.h
+--- git-2.55.0/compat/posix.h	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/compat/posix.h	2026-11-30 15:59:08.568032936 +0000
 @@ -124,7 +124,15 @@
  #include <assert.h>
  #include <regex.h>
@@ -1058,8 +1125,9 @@
  #if !defined(NO_POLL_H)
  #include <poll.h>
  #elif !defined(NO_SYS_POLL_H)
---- git-2.55.0/config.mak.uname	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/config.mak.uname	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/config.mak.uname git-2.55.0.aros/config.mak.uname
+--- git-2.55.0/config.mak.uname	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/config.mak.uname	2026-11-30 15:59:08.568032936 +0000
 @@ -4,11 +4,13 @@
  # Microsoft's Safe Exception Handling in libraries (such as zlib).
  # Typically required for VS2013+/32-bit compilation on Vista+ versions.
@@ -1106,8 +1174,9 @@
  ifeq ($(uname_S),OSF1)
  	# Need this for u_short definitions et al
  	BASIC_CFLAGS += -D_OSF_SOURCE
---- git-2.55.0/config.mak.uname.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/config.mak.uname.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/config.mak.uname.orig git-2.55.0.aros/config.mak.uname.orig
+--- git-2.55.0/config.mak.uname.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/config.mak.uname.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,803 @@
 +# Platform specific Makefile tweaks based on uname detection
 +
@@ -1912,8 +1981,9 @@
 +	NO_STRCASESTR = YesPlease
 +	NO_STRLCPY = YesPlease
 +endif
---- git-2.55.0/configure.ac	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/configure.ac	2026-07-27 08:54:47.478079480 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/configure.ac git-2.55.0.aros/configure.ac
+--- git-2.55.0/configure.ac	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/configure.ac	2026-11-30 15:59:08.568032936 +0000
 @@ -550,7 +550,7 @@
  
  GIT_STASH_FLAGS($CURLDIR)
@@ -1982,8 +2052,9 @@
  GIT_CONF_SUBST([NO_GETTEXT])
  
  if test -z "$NO_GETTEXT"; then
---- git-2.55.0/configure.ac.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/configure.ac.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/configure.ac.orig git-2.55.0.aros/configure.ac.orig
+--- git-2.55.0/configure.ac.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/configure.ac.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,1323 @@
 +#                                               -*- Autoconf -*-
 +# Process this file with autoconf to produce a configure script.
@@ -3308,9 +3379,34 @@
 +## Output files
 +AC_CONFIG_FILES(["${config_file}":"${config_in}"])
 +AC_OUTPUT
---- git-2.55.0/git-compat-util.h	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/git-compat-util.h	2026-07-26 23:54:06.241252723 +0100
-@@ -163,6 +163,34 @@
+diff -ruN -X ./exclude.patterns git-2.55.0/connect.c git-2.55.0.aros/connect.c
+--- git-2.55.0/connect.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/connect.c	2026-12-19 15:32:35.855373175 +0000
+@@ -1485,6 +1485,20 @@
+ 					     version);
+ 			}
+ 		}
++#ifdef __AROS__
++		/*
++		 * There is no Bourne shell to hand the command line to. A
++		 * program name without arguments, which is what the local
++		 * transport uses unless another command was asked for, is
++		 * started directly with the path as its argument.
++		 */
++		if (scheme != URL_SCHEME_SSH &&
++		    strcspn(prog, "|&;<>()$`\\\"' \t\n*?[#~=%") == strlen(prog)) {
++			conn->use_shell = 0;
++			strvec_push(&conn->args, prog);
++			strvec_push(&conn->args, path);
++		} else
++#endif
+ 		strvec_push(&conn->args, cmd.buf);
+ 
+ 		if (start_command(conn))
+diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h git-2.55.0.aros/git-compat-util.h
+--- git-2.55.0/git-compat-util.h	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/git-compat-util.h	2026-12-19 15:32:35.854692175 +0000
+@@ -163,6 +163,46 @@
  #include "compat/msvc.h"
  #endif
  
@@ -3340,13 +3436,26 @@
 +    return 0;
 +}
 +
++/*
++ * AmigaDOS files have no owner to compare the user with: every repository
++ * is the user's own.
++ */
++struct strbuf;
++static inline int aros_path_owned_by_current_user(const char *path,
++						  struct strbuf *report)
++{
++    return 1;
++}
++#define is_path_owned_by_current_user aros_path_owned_by_current_user
++
 +#endif
 +
  /* used on Mac OS X */
  #ifdef PRECOMPOSE_UNICODE
  #include "compat/precompose_utf8.h"
---- git-2.55.0/git-compat-util.h.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/git-compat-util.h.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h.orig git-2.55.0.aros/git-compat-util.h.orig
+--- git-2.55.0/git-compat-util.h.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/git-compat-util.h.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,1140 @@
 +#ifndef GIT_COMPAT_UTIL_H
 +#define GIT_COMPAT_UTIL_H
@@ -4488,8 +4597,9 @@
 +#ifdef DISABLE_SIGN_COMPARE_WARNINGS
 +DISABLE_WARNING(-Wsign-compare)
 +#endif
---- git-2.55.0/Makefile	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/Makefile	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/Makefile git-2.55.0.aros/Makefile
+--- git-2.55.0/Makefile	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/Makefile	2026-11-30 15:59:08.568032936 +0000
 @@ -1857,6 +1857,9 @@
          ifdef NEEDS_CRYPTO_WITH_SSL
  		OPENSSL_LIBSSL += -lcrypto
@@ -4532,8 +4642,9 @@
  		echo "$$FLAGS" >GIT-PREFIX; \
  	fi
  
---- git-2.55.0/Makefile.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/Makefile.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/Makefile.orig git-2.55.0.aros/Makefile.orig
+--- git-2.55.0/Makefile.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/Makefile.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,4090 @@
 +# The default target of this Makefile is...
 +all::
@@ -8625,8 +8736,9 @@
 +	$(RM) \
 +		contrib/credential/osxkeychain/git-credential-osxkeychain \
 +		contrib/credential/osxkeychain/git-credential-osxkeychain.o
---- git-2.55.0/refs/iterator.c	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/refs/iterator.c	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/refs/iterator.c git-2.55.0.aros/refs/iterator.c
+--- git-2.55.0/refs/iterator.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/refs/iterator.c	2026-11-30 15:59:08.568032936 +0000
 @@ -10,6 +10,12 @@
  #include "refs/refs-internal.h"
  #include "iterator.h"
@@ -8640,8 +8752,9 @@
  int ref_iterator_advance(struct ref_iterator *ref_iterator)
  {
  	return ref_iterator->vtable->advance(ref_iterator);
---- git-2.55.0/refs/iterator.c.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/refs/iterator.c.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/refs/iterator.c.orig git-2.55.0.aros/refs/iterator.c.orig
+--- git-2.55.0/refs/iterator.c.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/refs/iterator.c.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,441 @@
 +/*
 + * Generic reference iterator infrastructure. See refs-internal.h for
@@ -9084,8 +9197,29 @@
 +	ref_iterator_free(iter);
 +	return retval;
 +}
---- git-2.55.0/t/unit-tests/clar/clar/sandbox.h	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/t/unit-tests/clar/clar/sandbox.h	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/run-command.c git-2.55.0.aros/run-command.c
+--- git-2.55.0/run-command.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/run-command.c	2026-12-19 17:43:37.478547372 +0000
+@@ -792,9 +792,16 @@
+ 		 * Ensure the default die/error/warn routines do not get
+ 		 * called, they can take stdio locks and malloc.
+ 		 */
++#ifndef __AROS__
++		/*
++		 * Not on AROS: fork() is vfork() there, the child runs in
++		 * the parent's memory and the routines would stay replaced
++		 * in the parent.
++		 */
+ 		set_die_routine(child_die_fn);
+ 		set_error_routine(child_error_fn);
+ 		set_warn_routine(child_warn_fn);
++#endif
+ 
+ 		close(notify_pipe[0]);
+ 		set_cloexec(notify_pipe[1]);
+diff -ruN -X ./exclude.patterns git-2.55.0/t/unit-tests/clar/clar/sandbox.h git-2.55.0.aros/t/unit-tests/clar/clar/sandbox.h
+--- git-2.55.0/t/unit-tests/clar/clar/sandbox.h	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/t/unit-tests/clar/clar/sandbox.h	2026-11-30 15:59:08.568032936 +0000
 @@ -164,7 +164,7 @@
  
  	if (mkdir(_clar_tempdir, 0700) != 0)
@@ -9095,8 +9229,9 @@
  	if (mktemp(_clar_tempdir) == NULL)
  		return -1;
  
---- git-2.55.0/transport.c	2026-06-29 15:58:39.000000000 +0100
-+++ git-2.55.0.aros/transport.c	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/transport.c git-2.55.0.aros/transport.c
+--- git-2.55.0/transport.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/transport.c	2026-11-30 15:59:08.568032936 +0000
 @@ -79,6 +79,12 @@
  	return "";
  }
@@ -9110,8 +9245,9 @@
  static void set_upstreams(struct transport *transport, struct ref *refs,
  	int pretend)
  {
---- git-2.55.0/transport.c.orig	1970-01-01 01:00:00.000000000 +0100
-+++ git-2.55.0.aros/transport.c.orig	2026-07-26 23:54:06.241252723 +0100
+diff -ruN -X ./exclude.patterns git-2.55.0/transport.c.orig git-2.55.0.aros/transport.c.orig
+--- git-2.55.0/transport.c.orig	1970-01-01 00:00:00.000000000 +0000
++++ git-2.55.0.aros/transport.c.orig	2026-11-30 15:59:08.568032936 +0000
 @@ -0,0 +1,1735 @@
 +#define USE_THE_REPOSITORY_VARIABLE
 +
@@ -10848,3 +10984,31 @@
 +literal_copy:
 +	return xstrdup(url);
 +}
+diff -ruN -X ./exclude.patterns git-2.55.0/upload-pack.c git-2.55.0.aros/upload-pack.c
+--- git-2.55.0/upload-pack.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/upload-pack.c	2026-12-19 18:34:20.452359838 +0000
+@@ -350,11 +350,24 @@
+ 
+ 	pack_objects.in = -1;
+ 	pack_objects.out = -1;
++#ifdef __AROS__
++	/*
++	 * A pipe cannot be asked whether it has data, so only one can be
++	 * waited for: the pack. What pack-objects reports goes to our own
++	 * standard error and not to the client.
++	 */
++	pack_objects.err = 0;
++#else
+ 	pack_objects.err = -1;
++#endif
+ 	pack_objects.clean_on_exit = 1;
+ 
+ 	if (start_command(&pack_objects))
+ 		die("git upload-pack: unable to fork git-pack-objects");
++#ifdef __AROS__
++	/* No descriptor of ours to read what it reports from */
++	pack_objects.err = -1;
++#endif
+ 
+ 	pipe_fd = xfdopen(pack_objects.in, "w");
+ 
