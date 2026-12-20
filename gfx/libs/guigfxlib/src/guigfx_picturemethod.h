@@ -3,6 +3,10 @@
 
 #include "guigfx_internal.h"
 
+#ifdef __AROS__
+#include <aros/preprocessor/variadic/cast2iptr.hpp>
+#endif
+
 ULONG PIC_Crop(struct Picture *pic, ULONG x, ULONG y, ULONG width, ULONG height, TAGLIST tags);
 ULONG PIC_Render(struct Picture *pic, ULONG pixelformat, TAGLIST tags);
 ULONG PIC_Scale(struct Picture *pic, ULONG width, ULONG height, TAGLIST tags);
@@ -14,6 +18,12 @@ ULONG PIC_RenderPaletteA(struct Picture *pic, APTR palette, TAGLIST tags);
 #ifdef __MORPHOS__
 #define PIC_RenderPalette(pic, palette, tags...) \
 	({unsigned long _tags[] = { tags }; PIC_RenderPaletteA(pic, palette, (TAGLIST)_tags);})
+#elif defined(__AROS__)
+#define PIC_RenderPalette(pic, palette, ...) \
+({ \
+	const IPTR __args[] = { AROS_PP_VARIADIC_CAST2IPTR(__VA_ARGS__) }; \
+	PIC_RenderPaletteA((pic), (palette), (TAGLIST)__args); \
+})
 #else
 ULONG PIC_RenderPalette(PIC *pic, APTR palette, Tag tag1, ...);
 #endif
