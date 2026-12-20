@@ -1,6 +1,6 @@
 diff -ruN -X ./exclude.patterns git-2.55.0/abspath.c git-2.55.0.aros/abspath.c
 --- git-2.55.0/abspath.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/abspath.c	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/abspath.c	2026-12-19 22:51:14.072819763 +0000
 @@ -10,6 +10,15 @@
  int is_directory(const char *path)
  {
@@ -19,7 +19,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/abspath.c git-2.55.0.aros/abspath.c
  
 diff -ruN -X ./exclude.patterns git-2.55.0/abspath.c.orig git-2.55.0.aros/abspath.c.orig
 --- git-2.55.0/abspath.c.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/abspath.c.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/abspath.c.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,327 @@
 +#include "git-compat-util.h"
 +#include "abspath.h"
@@ -348,9 +348,35 @@ diff -ruN -X ./exclude.patterns git-2.55.0/abspath.c.orig git-2.55.0.aros/abspat
 +	} else
 +		strbuf_realpath(sb, path, 1);
 +}
+diff -ruN -X ./exclude.patterns git-2.55.0/builtin/clone.c git-2.55.0.aros/builtin/clone.c
+--- git-2.55.0/builtin/clone.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/builtin/clone.c	2026-12-20 01:04:27.327796711 +0000
+@@ -30,6 +30,7 @@
+ #include "tree-walk.h"
+ #include "unpack-trees.h"
+ #include "transport.h"
++#include "url.h"
+ #include "strbuf.h"
+ #include "dir.h"
+ #include "dir-iterator.h"
+@@ -147,6 +148,14 @@
+ 	const char *raw;
+ 	char *canon;
+ 
++#ifdef __AROS__
++	/*
++	 * A URL is not looked up as a local path: its scheme would name a
++	 * volume ("https:").
++	 */
++	if (is_url(repo))
++		return NULL;
++#endif
+ 	strbuf_addstr(&path, repo);
+ 	raw = get_repo_path_1(&path, is_bundle);
+ 	canon = raw ? absolute_pathdup(raw) : NULL;
 diff -ruN -X ./exclude.patterns git-2.55.0/builtin/name-rev.c git-2.55.0.aros/builtin/name-rev.c
 --- git-2.55.0/builtin/name-rev.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/builtin/name-rev.c	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/builtin/name-rev.c	2026-12-19 22:51:14.072819763 +0000
 @@ -285,7 +285,7 @@
  };
  
@@ -380,7 +406,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/builtin/name-rev.c git-2.55.0.aros/bu
  			/*
 diff -ruN -X ./exclude.patterns git-2.55.0/common-main.c git-2.55.0.aros/common-main.c
 --- git-2.55.0/common-main.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/common-main.c	2026-12-19 20:42:02.074979592 +0000
++++ git-2.55.0.aros/common-main.c	2026-12-20 01:04:10.130733476 +0000
 @@ -1,11 +1,33 @@
  #include "git-compat-util.h"
  #include "common-init.h"
@@ -418,7 +444,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/common-main.c git-2.55.0.aros/common-
  	/* Not exit(3), but a wrapper calling our common_exit() */
 diff -ruN -X ./exclude.patterns git-2.55.0/common-main.c.orig git-2.55.0.aros/common-main.c.orig
 --- git-2.55.0/common-main.c.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/common-main.c.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/common-main.c.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,13 @@
 +#include "git-compat-util.h"
 +#include "common-init.h"
@@ -435,7 +461,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/common-main.c.orig git-2.55.0.aros/co
 +}
 diff -ruN -X ./exclude.patterns git-2.55.0/compat/poll/poll.c git-2.55.0.aros/compat/poll/poll.c
 --- git-2.55.0/compat/poll/poll.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/compat/poll/poll.c	2026-12-19 17:43:37.482496872 +0000
++++ git-2.55.0.aros/compat/poll/poll.c	2026-12-19 22:51:14.072819763 +0000
 @@ -49,6 +49,13 @@
  # include <stdio.h>
  # include <conio.h>
@@ -494,7 +520,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/compat/poll/poll.c git-2.55.0.aros/co
    if (rc < 0)
 diff -ruN -X ./exclude.patterns git-2.55.0/compat/poll/poll.c.orig git-2.55.0.aros/compat/poll/poll.c.orig
 --- git-2.55.0/compat/poll/poll.c.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/compat/poll/poll.c.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/compat/poll/poll.c.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,610 @@
 +/* Emulation for poll(2)
 +   Contributed by Paolo Bonzini.
@@ -1108,7 +1134,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/compat/poll/poll.c.orig git-2.55.0.ar
 +}
 diff -ruN -X ./exclude.patterns git-2.55.0/compat/posix.h git-2.55.0.aros/compat/posix.h
 --- git-2.55.0/compat/posix.h	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/compat/posix.h	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/compat/posix.h	2026-12-19 22:51:14.072819763 +0000
 @@ -124,7 +124,15 @@
  #include <assert.h>
  #include <regex.h>
@@ -1127,7 +1153,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/compat/posix.h git-2.55.0.aros/compat
  #elif !defined(NO_SYS_POLL_H)
 diff -ruN -X ./exclude.patterns git-2.55.0/config.mak.uname git-2.55.0.aros/config.mak.uname
 --- git-2.55.0/config.mak.uname	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/config.mak.uname	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/config.mak.uname	2026-12-19 22:51:14.072819763 +0000
 @@ -4,11 +4,13 @@
  # Microsoft's Safe Exception Handling in libraries (such as zlib).
  # Typically required for VS2013+/32-bit compilation on Vista+ versions.
@@ -1176,7 +1202,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/config.mak.uname git-2.55.0.aros/conf
  	BASIC_CFLAGS += -D_OSF_SOURCE
 diff -ruN -X ./exclude.patterns git-2.55.0/config.mak.uname.orig git-2.55.0.aros/config.mak.uname.orig
 --- git-2.55.0/config.mak.uname.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/config.mak.uname.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/config.mak.uname.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,803 @@
 +# Platform specific Makefile tweaks based on uname detection
 +
@@ -1983,7 +2009,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/config.mak.uname.orig git-2.55.0.aros
 +endif
 diff -ruN -X ./exclude.patterns git-2.55.0/configure.ac git-2.55.0.aros/configure.ac
 --- git-2.55.0/configure.ac	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/configure.ac	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/configure.ac	2026-12-19 22:51:14.072819763 +0000
 @@ -550,7 +550,7 @@
  
  GIT_STASH_FLAGS($CURLDIR)
@@ -2054,7 +2080,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/configure.ac git-2.55.0.aros/configur
  if test -z "$NO_GETTEXT"; then
 diff -ruN -X ./exclude.patterns git-2.55.0/configure.ac.orig git-2.55.0.aros/configure.ac.orig
 --- git-2.55.0/configure.ac.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/configure.ac.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/configure.ac.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,1323 @@
 +#                                               -*- Autoconf -*-
 +# Process this file with autoconf to produce a configure script.
@@ -3381,7 +3407,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/configure.ac.orig git-2.55.0.aros/con
 +AC_OUTPUT
 diff -ruN -X ./exclude.patterns git-2.55.0/connect.c git-2.55.0.aros/connect.c
 --- git-2.55.0/connect.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/connect.c	2026-12-19 15:32:35.855373175 +0000
++++ git-2.55.0.aros/connect.c	2026-12-19 22:51:14.072819763 +0000
 @@ -1485,6 +1485,20 @@
  					     version);
  			}
@@ -3405,8 +3431,8 @@ diff -ruN -X ./exclude.patterns git-2.55.0/connect.c git-2.55.0.aros/connect.c
  		if (start_command(conn))
 diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h git-2.55.0.aros/git-compat-util.h
 --- git-2.55.0/git-compat-util.h	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/git-compat-util.h	2026-12-19 15:32:35.854692175 +0000
-@@ -163,6 +163,46 @@
++++ git-2.55.0.aros/git-compat-util.h	2026-12-20 01:07:15.943298404 +0000
+@@ -163,6 +163,65 @@
  #include "compat/msvc.h"
  #endif
  
@@ -3437,6 +3463,25 @@ diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h git-2.55.0.aros/git
 +}
 +
 +/*
++ * The root of an absolute path is its volume ("/Work/"): "/" is not a
++ * directory, and a name directly below it is a volume, not a file.
++ * Returns the length of that root with the slash that ends it, where the
++ * path has one, and 0 for a relative path.
++ */
++static inline int aros_volume_root_len(const char *path)
++{
++    const char *p = path;
++
++    if (*p != '/')
++        return 0;
++    for (p++; *p && *p != '/'; p++)
++        ;
++    if (*p == '/')
++        p++;
++    return p - path;
++}
++
++/*
 + * AmigaDOS files have no owner to compare the user with: every repository
 + * is the user's own.
 + */
@@ -3455,7 +3500,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h git-2.55.0.aros/git
  #include "compat/precompose_utf8.h"
 diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h.orig git-2.55.0.aros/git-compat-util.h.orig
 --- git-2.55.0/git-compat-util.h.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/git-compat-util.h.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/git-compat-util.h.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,1140 @@
 +#ifndef GIT_COMPAT_UTIL_H
 +#define GIT_COMPAT_UTIL_H
@@ -4597,9 +4642,28 @@ diff -ruN -X ./exclude.patterns git-2.55.0/git-compat-util.h.orig git-2.55.0.aro
 +#ifdef DISABLE_SIGN_COMPARE_WARNINGS
 +DISABLE_WARNING(-Wsign-compare)
 +#endif
+diff -ruN -X ./exclude.patterns git-2.55.0/http.c git-2.55.0.aros/http.c
+--- git-2.55.0/http.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/http.c	2026-12-20 00:52:46.543479595 +0000
+@@ -1471,6 +1471,15 @@
+ 	set_from_env(&ssl_key_type, "GIT_SSL_KEY_TYPE");
+ 	set_from_env(&ssl_capath, "GIT_SSL_CAPATH");
+ 	set_from_env(&ssl_cainfo, "GIT_SSL_CAINFO");
++#ifdef __AROS__
++	/*
++	 * Neither libcurl nor OpenSSL has a built-in certificate store on
++	 * AROS: without http.sslCAInfo or GIT_SSL_CAINFO the system's
++	 * bundle is used.
++	 */
++	if (!ssl_cainfo)
++		ssl_cainfo = xstrdup("/ENV/SYS/Certificates/ca-bundle.crt");
++#endif
+ 
+ 	set_from_env(&user_agent, "GIT_HTTP_USER_AGENT");
+ 
 diff -ruN -X ./exclude.patterns git-2.55.0/Makefile git-2.55.0.aros/Makefile
 --- git-2.55.0/Makefile	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/Makefile	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/Makefile	2026-12-19 22:51:14.072819763 +0000
 @@ -1857,6 +1857,9 @@
          ifdef NEEDS_CRYPTO_WITH_SSL
  		OPENSSL_LIBSSL += -lcrypto
@@ -4644,7 +4708,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/Makefile git-2.55.0.aros/Makefile
  
 diff -ruN -X ./exclude.patterns git-2.55.0/Makefile.orig git-2.55.0.aros/Makefile.orig
 --- git-2.55.0/Makefile.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/Makefile.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/Makefile.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,4090 @@
 +# The default target of this Makefile is...
 +all::
@@ -8738,7 +8802,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/Makefile.orig git-2.55.0.aros/Makefil
 +		contrib/credential/osxkeychain/git-credential-osxkeychain.o
 diff -ruN -X ./exclude.patterns git-2.55.0/refs/iterator.c git-2.55.0.aros/refs/iterator.c
 --- git-2.55.0/refs/iterator.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/refs/iterator.c	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/refs/iterator.c	2026-12-19 22:51:14.072819763 +0000
 @@ -10,6 +10,12 @@
  #include "refs/refs-internal.h"
  #include "iterator.h"
@@ -8754,7 +8818,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/refs/iterator.c git-2.55.0.aros/refs/
  	return ref_iterator->vtable->advance(ref_iterator);
 diff -ruN -X ./exclude.patterns git-2.55.0/refs/iterator.c.orig git-2.55.0.aros/refs/iterator.c.orig
 --- git-2.55.0/refs/iterator.c.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/refs/iterator.c.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/refs/iterator.c.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,441 @@
 +/*
 + * Generic reference iterator infrastructure. See refs-internal.h for
@@ -9199,7 +9263,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/refs/iterator.c.orig git-2.55.0.aros/
 +}
 diff -ruN -X ./exclude.patterns git-2.55.0/run-command.c git-2.55.0.aros/run-command.c
 --- git-2.55.0/run-command.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/run-command.c	2026-12-19 17:43:37.478547372 +0000
++++ git-2.55.0.aros/run-command.c	2026-12-19 22:51:14.072819763 +0000
 @@ -792,9 +792,16 @@
  		 * Ensure the default die/error/warn routines do not get
  		 * called, they can take stdio locks and malloc.
@@ -9217,9 +9281,33 @@ diff -ruN -X ./exclude.patterns git-2.55.0/run-command.c git-2.55.0.aros/run-com
  
  		close(notify_pipe[0]);
  		set_cloexec(notify_pipe[1]);
+diff -ruN -X ./exclude.patterns git-2.55.0/setup.c git-2.55.0.aros/setup.c
+--- git-2.55.0/setup.c	2026-06-29 14:58:39.000000000 +0000
++++ git-2.55.0.aros/setup.c	2026-12-20 01:07:15.944095604 +0000
+@@ -1552,6 +1552,20 @@
+ 	dev_t current_device = 0;
+ 	int one_filesystem = 1;
+ 
++#ifdef __AROS__
++	/*
++	 * The search for a repository ends at the volume's root: above it
++	 * "/.git" and "/HEAD" would name volumes. The root is written with
++	 * the slash that ends it ("/Work/"), as "/" is.
++	 */
++	if (aros_volume_root_len(dir->buf) > min_offset) {
++		if (aros_volume_root_len(dir->buf) == dir->len &&
++		    !is_dir_sep(dir->buf[dir->len - 1]))
++			strbuf_addch(dir, '/');
++		min_offset = aros_volume_root_len(dir->buf);
++	}
++#endif
++
+ 	/*
+ 	 * If GIT_DIR is set explicitly, we're not going
+ 	 * to do any discovery, but we still do repository
 diff -ruN -X ./exclude.patterns git-2.55.0/t/unit-tests/clar/clar/sandbox.h git-2.55.0.aros/t/unit-tests/clar/clar/sandbox.h
 --- git-2.55.0/t/unit-tests/clar/clar/sandbox.h	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/t/unit-tests/clar/clar/sandbox.h	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/t/unit-tests/clar/clar/sandbox.h	2026-12-19 22:51:14.072819763 +0000
 @@ -164,7 +164,7 @@
  
  	if (mkdir(_clar_tempdir, 0700) != 0)
@@ -9231,7 +9319,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/t/unit-tests/clar/clar/sandbox.h git-
  
 diff -ruN -X ./exclude.patterns git-2.55.0/transport.c git-2.55.0.aros/transport.c
 --- git-2.55.0/transport.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/transport.c	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/transport.c	2026-12-19 22:51:14.072819763 +0000
 @@ -79,6 +79,12 @@
  	return "";
  }
@@ -9247,7 +9335,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/transport.c git-2.55.0.aros/transport
  {
 diff -ruN -X ./exclude.patterns git-2.55.0/transport.c.orig git-2.55.0.aros/transport.c.orig
 --- git-2.55.0/transport.c.orig	1970-01-01 00:00:00.000000000 +0000
-+++ git-2.55.0.aros/transport.c.orig	2026-11-30 15:59:08.568032936 +0000
++++ git-2.55.0.aros/transport.c.orig	2026-12-19 22:51:14.072819763 +0000
 @@ -0,0 +1,1735 @@
 +#define USE_THE_REPOSITORY_VARIABLE
 +
@@ -10986,7 +11074,7 @@ diff -ruN -X ./exclude.patterns git-2.55.0/transport.c.orig git-2.55.0.aros/tran
 +}
 diff -ruN -X ./exclude.patterns git-2.55.0/upload-pack.c git-2.55.0.aros/upload-pack.c
 --- git-2.55.0/upload-pack.c	2026-06-29 14:58:39.000000000 +0000
-+++ git-2.55.0.aros/upload-pack.c	2026-12-19 18:34:20.452359838 +0000
++++ git-2.55.0.aros/upload-pack.c	2026-12-19 22:51:14.072819763 +0000
 @@ -350,11 +350,24 @@
  
  	pack_objects.in = -1;
