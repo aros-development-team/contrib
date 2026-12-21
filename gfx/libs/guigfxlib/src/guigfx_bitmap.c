@@ -117,23 +117,11 @@ BOOL ReadBitMapArrayA(struct BitMap *bm, PIC *pic, UWORD displayID, TAGLIST tags
 
 --------------------------------------------------------------------*/
 
-#ifndef __MORPHOS__
-
-
-#ifdef __AROS__
-#define GetBitMapInfo(bm,displayid,args...) \
-({ \
-     IPTR __args[] = { args }; \
-     GetBitMapInfoA((bm), (displayid), (TAGLIST)__args); \
-})
-#else
+#if !defined(__MORPHOS__) && !defined(__AROS__)
 int GetBitMapInfo(struct BitMap *bm, ULONG displayID, Tag tag1, ...)
 {
 	return GetBitMapInfoA(bm, displayID, (TAGLIST) &tag1);
 }
-#endif
-
-
 #endif
 
 

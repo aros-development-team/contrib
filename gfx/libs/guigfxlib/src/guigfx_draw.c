@@ -29,14 +29,6 @@
 
 #define HOOKDELAY 2
 
-#ifdef __AROS__
-#define GetBitMapInfo(bm,displayid,args...) \
-({ \
-     IPTR __args[] = { args }; \
-     GetBitMapInfoA((bm), (displayid), (TAGLIST)__args); \
-})
-#endif
-
 /*---------------------------------------------------------------------
 
 	Zeichenstrukturen

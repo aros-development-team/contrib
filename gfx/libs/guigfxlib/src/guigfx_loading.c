@@ -40,19 +40,6 @@
 #include "guigfx_picture.h"
 #include "guigfx_picturemethod.h"
 
-#ifdef __AROS__
-#define ReadBitMapArray(bm,pic,displayID,args...) \
-({ \
-     IPTR __args[] = { args }; \
-     ReadBitMapArrayA((bm), (pic), (displayID), (TAGLIST)__args); \
-})
-#define MakePicture(arg1, arg2, arg3, ...) \
-({ \
-    const IPTR MakePictureA_args[] = { AROS_PP_VARIADIC_CAST2IPTR(__VA_ARGS__) };\
-    MakePictureA((arg1), (arg2), (arg3), (struct TagItem *)(MakePictureA_args)); \
-})
-#endif
-
 /*********************************************************************
 ----------------------------------------------------------------------
 

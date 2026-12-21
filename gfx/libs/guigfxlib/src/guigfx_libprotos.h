@@ -2,6 +2,10 @@
 #ifndef _GUIGFX_LIBPROTOS_H
 #define _GUIGFX_LIBPROTOS_H 1
 
+#ifdef __AROS__
+#include <aros/preprocessor/variadic/cast2iptr.hpp>
+#endif
+
 /* guigfx_lib.c */
 
 struct Library * LIBENT LibInit(REG(d0) struct Library *LibBase, REG(a0) BPTR Segment, REG(a6) struct ExecBase *ExecBase);
@@ -60,6 +64,12 @@ BOOL ReadBitMapArrayA(struct BitMap *, PIC *, UWORD, TAGLIST);
 #ifdef __MORPHOS__
 #define ReadBitMapArray(bm, pic, displayID, tags...) \
 	({unsigned long _tags[] = { tags }; ReadBitMapArrayA(bm, pic, displayID, (TAGLIST)_tags);})
+#elif defined(__AROS__)
+#define ReadBitMapArray(bm, pic, displayID, ...) \
+({ \
+	const IPTR __args[] = { AROS_PP_VARIADIC_CAST2IPTR(__VA_ARGS__) }; \
+	ReadBitMapArrayA((bm), (pic), (displayID), (TAGLIST)__args); \
+})
 #else
 BOOL ReadBitMapArray(struct BitMap *, PIC *, UWORD, Tag, ...);
 #endif
