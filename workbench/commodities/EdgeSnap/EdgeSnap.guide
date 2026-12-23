@@ -1,0 +1,649 @@
+@database EdgeSnap
+@$VER: EdgeSnap.guide 0.63 (23.12.2026)
+@author "Michele Dipace <michele.dipace@kaffeine.net>"
+@(c) "Copyright (c) 2026 Michele Dipace, MIT licence"
+@wordwrap
+
+@node MAIN "EdgeSnap 0.63 beta"
+@{b}EdgeSnap 0.63 beta@{ub}
+Window snapping for AmigaOS 4.x, MorphOS and AROS (x86_64, aarch64, i386)
+by Michele Dipace <michele.dipace@kaffeine.net>
+
+  @{" What it does        " link ABOUT}
+  @{" Installing it       " link INSTALL}
+  @{" Using it            " link USING}
+  @{" Settings            " link SETTINGS}
+  @{" From the Shell      " link SHELL}
+  @{" From ARexx          " link AREXX}
+  @{" For programmers     " link LIBRARY}
+  @{" Licence and author  " link AUTHOR}
+
+@endnode
+
+@node ABOUT "What it does"
+@{b}What it does@{ub}
+
+Drag a window by its title bar until the @{b}pointer@{ub} touches a
+screen edge or a corner. A frame shows where the window will land;
+let go and it fills that half or that quarter of the screen. It is the
+behaviour Windows and macOS users take for granted, on systems that
+never had it.
+
+Two things it is careful about:
+
+@{b}Docks are never covered.@{ub} A dock or panel along an edge is
+detected and the space it occupies is left alone, with a little
+breathing room, so a snapped window sits beside it rather than on
+top of it. This works with docks that float away from the edge too.
+
+@{b}Windows share their edge.@{ub} When two windows end up side by
+side, the seam between them can be dragged: the pointer becomes a
+double arrow and both windows are resized at once, so half and half
+becomes sixty and forty. Neither window can be squeezed out of
+existence.
+
+It runs as a commodity, so it starts with the system and Exchange
+enables, disables or removes it like any other.
+
+@endnode
+
+@node INSTALL "Installing it"
+@{b}Installing it@{ub}
+
+There is nothing to install. EdgeSnap comes with AROS as one drawer,
+@{b}SYS:Extras/Utilities/Workbench/EdgeSnap@{ub}, and runs from there or
+from wherever you move the drawer:
+
+  @{b}EdgeSnap@{ub}          the commodity, with its settings window
+  @{b}Catalogs@{ub}          the translations: Italian, German, French, Spanish
+
+Keep them together: EdgeSnap finds the translations beside itself.
+Nothing goes into LIBS:, LOCALE: or SYS:Prefs. The settings you save are
+in ENVARC:EdgeSnap.prefs.
+
+Start EdgeSnap from its icon. Start it again, or choose @{b}Show@{ub} in
+Exchange, to open the settings window. To have EdgeSnap at every boot,
+add this line to @{b}S:User-Startup@{ub}:
+
+  Run >NIL: <NIL: SYS:Extras/Utilities/Workbench/EdgeSnap/EdgeSnap
+
+An EdgeSnap already in SYS:WBStartup, from the package on the home
+page, is a separate copy. Only one runs at a time: the one started
+first stays, and starting the other opens the first one's settings.
+
+To remove it, delete the drawer, ENVARC:EdgeSnap.prefs and the line in
+S:User-Startup if you added it.
+
+@endnode
+
+@node USING "Using it"
+@{b}Using it@{ub}
+
+@{b}Snapping@{ub}
+Drag a window's title bar until the pointer touches an edge or a
+corner, then release. The zones are: left and right edges for halves,
+the four corners for quarters, the top edge to maximise.
+
+A corner is the corner itself. Anywhere along a side edge gives the
+half, even with the title bar right under the screen's own; for a
+quarter, push the pointer on into the corner, where the screen stops
+it. The top edge is the screen's own title bar, for the same reason: a
+window that sits at the top is not maximised the moment it is touched.
+If you would rather have longer corners, and a top edge that reaches
+into the screen, the Corner size setting gives them back. Preferences
+saved by EdgeSnap 0.4 or earlier keep the corner size they had, 4: set
+it to 0 for the corner itself.
+
+If a window is already snapped to one side, snapping another to the
+other side gives it the space that is actually left, not a rigid
+half, so a sixty/forty split stays sixty/forty.
+
+@{b}Dragging a snapped window away@{ub}
+Drag a snapped window by its title bar and let go away from the edges,
+and it gets back the size it had before it was snapped. It comes back
+under the pointer, which keeps its place along the title bar: a
+maximised window grabbed a third of the way across comes back with the
+pointer a third of the way across, as on Windows. Let go at an edge or
+a corner instead and it snaps there. A window you resized after
+snapping it keeps its size; so does one that hardly moved, and one let
+go with the bypass key held. @{b}DRAGRESTORE@{ub} turns this off.
+
+Where windows may not leave the screen, a maximised window has little
+or no room to move, so a drag may not take it away: @{b}ctrl alt
+cursor down@{ub} puts it back instead.
+
+@{b}Windows that may not leave the screen@{ub}
+A drag snaps where the pointer reaches the edge. Whether a dragged
+window may go on past the edge is the system's own setting: in IControl
+on MorphOS and AROS, in the GUI preferences on AmigaOS 4 (off-screen
+dragging). Where it may not, the window stops at the edge and holds
+the pointer back where it has the title bar. Push the mouse on a little
+further against the edge and EdgeSnap counts the pointer as being
+there: the frame comes up and stays while you hold. For a corner, push
+on into both edges, towards the corner. AROS drags a window as an
+outline, and there the push counts where the outline is held at the
+edge. The zones still answer more directly when the window can go on.
+
+How far you push is @{b}PUSHPX@{ub}, "Push against an edge" in the
+preferences (24 pixels as it comes). The same push answers on AmigaOS
+4 when the GUI preferences give the screen edges a resistance: the
+window rests at the edge for a while before it goes on. If you only
+want to lay a window against the edge there, set it to 0 to turn the
+push off: a window then snaps only once the pointer itself reaches the
+edge, after the window has gone past the resistance. Where windows may
+not leave the screen at all, 0 leaves a drag nothing to snap to; the
+hotkeys still snap.
+
+MorphOS as delivered keeps windows on the screen, so the first
+installation there chooses IControl's "allow positioning beyond the
+screen limits", says so on a page of its own, and MorphOS takes it up
+at once. An update leaves the setting as it finds it. AROS and
+AmigaOS 4 let a window go past the edge as delivered, unless someone
+turned it off.
+
+To change it either way, use the box @{b}Windows can move off-screen@{ub}
+on the Screen page of EdgeSnap's preferences, in the section named
+after the system, or the system's own editor: IControl, or GUI on
+AmigaOS 4. On MorphOS, IControl's key, Control as delivered, turns the
+setting round while it is held.
+
+@{b}No frame on AmigaOS 4 without compositing@{ub}
+On AmigaOS 4, when the GUI preferences have "Drag window with
+contents" ticked (Controls) and compositing is off (Effects), a
+moving window carries along whatever is painted on the screen under
+it, the frame included, and leaves it on the window as lines. In that
+one combination EdgeSnap shows no frame: the window still snaps where
+you let it go. Turn compositing on, or drag windows as an outline, and
+the frame comes back. While it is so, the preferences window says it
+under "Show the preview frame".
+
+@{b}The seam@{ub}
+Where two snapped windows meet there is nothing to see until the
+pointer comes near: then the join lights up in the same colour as the
+preview frame. Press on it and drag, and both windows are resized
+together; on AmigaOS 4 and MorphOS the pointer becomes a double arrow
+and the windows follow as you drag, on AROS only the line follows and
+the windows change when you let go, the way AROS moves its own
+windows. Dragging far towards one side stops where a window would
+become smaller than it allows: that is a limit, not a fault. Three or
+four windows that share one line share one seam.
+
+@{b}Hotkeys@{ub}
+These are the keys as EdgeSnap comes. Each one can be changed on the
+@{b}Hotkeys@{ub} page of the preferences, with the @{b}HOTKEY...@{ub}
+settings below, or in the icon's tooltypes, written as Exchange writes
+them: @{b}HOTKEYLEFT="ctrl alt x"@{ub}, for instance. @{b}none@{ub} or
+@{b}off@{ub} leaves an action without a key; so does an empty field in
+the window.
+
+  @{b}ctrl alt cursor left@{ub}    snap the active window left
+  @{b}ctrl alt cursor right@{ub}   snap it right
+      Press the same one again and the window takes two thirds of the
+      screen, again and it takes one third, again and it is back to a
+      half. Turn that off with @{b}CYCLESIZES@{ub} if you would rather
+      have halves only.
+  @{b}ctrl alt cursor up@{ub}      maximise it
+  @{b}ctrl alt cursor down@{ub}    put it back where it was
+  @{b}ctrl alt c@{ub}              put it in the middle, at the size it has
+      Nothing about the middle says how big a window should be, so it
+      keeps its own size; one larger than the screen area is cut down
+      to it. @{b}ctrl alt cursor down@{ub} puts it back as usual.
+  @{b}ctrl alt z@{ub}              open the selector under the pointer
+      A small palette that is the map of the screen: nine cells, each
+      where the window would go, with a miniature of its zone. Point
+      and click, or move with the cursor keys and press Return; the
+      middle cell is the centre and the bottom middle puts the window
+      back. Esc, the right button, the hotkey again or a click anywhere
+      else closes it. It acts on the window that was active when it
+      opened.
+  @{b}ctrl alt d@{ub}              print a window dump, to diagnose dock detection
+  @{b}ctrl alt f@{ub}              show the preview frame briefly, without a drag
+
+The four quarter actions have no key until you give them one:
+@{b}HOTKEYTOPLEFT@{ub}, @{b}HOTKEYTOPRIGHT@{ub},
+@{b}HOTKEYBOTTOMLEFT@{ub} and @{b}HOTKEYBOTTOMRIGHT@{ub}.
+@{b}CX_POPKEY@{ub} (or @{b}POPKEY@{ub}) opens these preferences,
+as Exchange's @{b}Show@{ub} does; it has no key by default. Asking
+again brings the window already open to the front. On AROS, Exchange's
+@{b}Hide@{ub} closes the window without saving, and
+@{b}CX_POPUP=yes@{ub}, in the icon's tooltypes or on the command line,
+opens it when EdgeSnap starts.
+
+@{b}CX_PRIORITY@{ub} is the commodity's priority, as for any other
+commodity: a whole number from -128 to 127, 0 when it is not set. The
+commodity with the higher priority sees the mouse and the keys first.
+It goes in the icon's tooltypes or on the command line; the
+preferences window does not show it.
+
+The preferences window checks every key before it saves, and refuses
+two actions on the same key even when the qualifiers are written in
+another order. The commodity skips a bad or duplicate key and says so
+in its output, so the rest of EdgeSnap still runs.
+
+On AROS, EdgeSnap can also come from the package manager (apkg in a
+Shell, PkgManager on Workbench). That installs nothing into the system:
+the commodity and the translations stay together in one drawer,
+@{b}SYS:Packages/edgesnap@{ub}, and the drawer works wherever you move
+it. Start EdgeSnap from its icon there; to have it at every boot, add this line to
+@{b}S:User-Startup@{ub}:
+
+  Run >NIL: SYS:Packages/edgesnap/EdgeSnap
+
+@{b}Changing the settings@{ub}
+On AmigaOS 4 and MorphOS, open @{b}SYS:Prefs/EdgeSnap@{ub}: the
+installer puts it there, with the rest of the system's preferences.
+
+On AROS the window is part of EdgeSnap itself, as with the system's own
+commodities: choose @{b}Show@{ub} in Exchange, or start EdgeSnap again
+from its icon while it runs. @{b}Hide@{ub} in the window's menu closes
+the window, @{b}Quit@{ub} there stops EdgeSnap.
+
+Change what you like and press Save; EdgeSnap follows immediately,
+without being restarted. Use applies the change for this session only,
+Cancel changes nothing.
+
+The window offers every setting listed under
+@{" Settings " link SETTINGS}, on the Snapping, Screen and Hotkeys
+pages. A refused hotkey leaves the window open for correction. The
+Screen page also has the system's own "Windows can move off-screen",
+in a section named after the system (see above): it is kept in the
+system's preferences, not in EdgeSnap's, and the system follows it at
+once.
+
+@{b}Getting past the zones@{ub}
+If you want to drag a window right up to the edge without it
+snapping, set @{b}BYPASSQUAL@{ub} (see @{" Settings " link SETTINGS})
+and hold that key while you drag. Held as you let go, the same key
+keeps a snapped window at its snapped size when you drag it away from
+the edges.
+
+@endnode
+
+@node SETTINGS "Settings"
+@{b}Settings@{ub}
+
+The same words work in three places: the preferences file
+@{b}ENVARC:EdgeSnap.prefs@{ub}, the Shell arguments, and the tooltypes of
+the commodity's icon. What you ask for on the command line wins
+over the file.
+
+  EdgeSnap ZONES=halves EDGEPX=24 BYPASSQUAL=alt
+
+@{b}Snapping page@{ub}
+
+@{b}Zones@{ub}
+
+@{b}ZONES@{ub}: Which corners and edges react
+    Which screen edges and corners snap a window.
+    Values: @{b}all@{ub}, @{b}none@{ub}, @{b}halves@{ub}, @{b}corners@{ub}, or a list of
+    @{b}left right topleft topright bottomleft bottomright maximize@{ub}
+    separated by commas. A word that is not one of these makes the
+    whole line be ignored - a typo must not silently disable half
+    the zones.
+
+@{b}BYPASSQUAL@{ub}: Hold to ignore zones
+    Qualifier that lets a window be dragged past the zones.
+    One of: @{b}none@{ub} @{b}alt@{ub} @{b}ctrl@{ub} @{b}shift@{ub}. Default @{b}none@{ub}.
+
+@{b}DRAGRESTORE@{ub}: Old size when dragged away
+    A snapped window dragged by its title bar and let go away from the edges gets back the size it had before it was snapped, under the pointer. With the bypass key held it keeps the snapped size.
+    @{b}yes@{ub} or @{b}no@{ub}. Default yes.
+
+@{b}Sensitivity@{ub}
+
+@{b}EDGEPX@{ub}: Edge distance
+    How close to an edge the pointer must come, in pixels.
+    Whole number from 1 to 200. Default 12.
+
+@{b}CORNERDIV@{ub}: Corner size
+    0: a corner only where the pointer is pushed into it. From 2: a band at each end of the side edges, the usable height divided by this.
+    Whole number from 0 to 16. Default 0.
+
+@{b}DRAGMINPX@{ub}: Drag threshold
+    How far the pointer must travel before it counts as a drag.
+    Whole number from 1 to 200. Default 4.
+
+@{b}PUSHPX@{ub}: Push against an edge
+    A window held at an edge, because it may not leave the screen or AmigaOS 4's edge resistance stops it, keeps the pointer back. Pushing the mouse on this far, in pixels, counts as reaching the edge. 0: off, only the pointer itself reaching the edge snaps.
+    Whole number from 0 to 200. Default 24.
+
+@{b}Look@{ub}
+
+@{b}PREVIEW@{ub}: Show the preview frame
+    Outline where the window will land while dragging.
+    @{b}yes@{ub} or @{b}no@{ub}. Default yes.
+
+@{b}ANIMATE@{ub}: Glide into place
+    Move the window to its zone in a few steps instead of one. Every step asks the program to redraw itself, so on a slow machine or with a large window the plain jump looks better.
+    @{b}yes@{ub} or @{b}no@{ub}. Default yes.
+
+@{b}Screen page@{ub}
+
+@{b}Docks@{ub}
+
+@{b}PANELDETECT@{ub}: Keep clear of docks
+    Detect docks and panels, and never cover them.
+    @{b}yes@{ub} or @{b}no@{ub}. Default yes.
+
+@{b}PANELMARGIN@{ub}: Space around a dock
+    Breathing room left around a detected dock, in pixels.
+    Whole number from 0 to 200. Default 8.
+
+@{b}Margins@{ub}
+
+@{b}MARGINLEFT@{ub}: Left
+    Extra space left free at the left edge.
+    Whole number from 0 to 2000. Default 0.
+
+@{b}MARGINTOP@{ub}: Top
+    Extra space left free at the top edge.
+    Whole number from 0 to 2000. Default 0.
+
+@{b}MARGINRIGHT@{ub}: Right
+    Extra space left free at the right edge.
+    Whole number from 0 to 2000. Default 0.
+
+@{b}MARGINBOTTOM@{ub}: Bottom
+    Extra space left free at the bottom edge.
+    Whole number from 0 to 2000. Default 0.
+
+@{b}Hotkeys page@{ub}
+
+@{b}Snap the active window@{ub}
+
+@{b}HOTKEYLEFT@{ub}: Left half
+    Snap left. Repeat for the width cycle below.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt cursor_left@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYRIGHT@{ub}: Right half
+    Snap right. Repeat for the width cycle below.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt cursor_right@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYMAX@{ub}: Maximize
+    Fill the usable screen area.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt cursor_up@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYTOPLEFT@{ub}: Top left
+    Snap to the top left quarter.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}none@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYTOPRIGHT@{ub}: Top right
+    Snap to the top right quarter.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}none@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYBOTTOMLEFT@{ub}: Bottom left
+    Snap to the bottom left quarter.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}none@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYBOTTOMRIGHT@{ub}: Bottom right
+    Snap to the bottom right quarter.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}none@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYCENTRE@{ub}: Centre
+    Keep the window's own size and put it in the middle.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt c@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYRESTORE@{ub}: Put back
+    Restore the box the window had before its first snap.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt cursor_down@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}CYCLESIZES@{ub}: Repeat a hotkey for a third
+    Pressing the same side hotkey again gives the window two thirds of the screen, then one third, then a half again.
+    @{b}yes@{ub} or @{b}no@{ub}. Default yes.
+
+@{b}Open@{ub}
+
+@{b}HOTKEYSELECT@{ub}: Selector
+    Open the selector under the pointer. The same hotkey closes it.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt z@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}CX_POPKEY@{ub}: Preferences
+    Open these preferences, as Exchange's Show does. POPKEY works too.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}none@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}Diagnostics@{ub}
+
+@{b}HOTKEYDUMP@{ub}: Window dump
+    Print the windows and dock decisions in the commodity's output.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt d@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@{b}HOTKEYFRAME@{ub}: Preview frame test
+    Show the preview frame briefly, without a drag.
+    A key as Exchange writes it, for example @{b}ctrl alt x@{ub},
+    or @{b}none@{ub} to leave it unset. Default @{b}ctrl alt f@{ub}.
+    Up to 63 printable ASCII characters. @{b}off@{ub} also means none.
+
+@endnode
+
+@node SHELL "From the Shell"
+@{b}From the Shell@{ub}
+
+  @{b}EdgeSnap@{ub}
+      Start it. Settings come from ENV: or ENVARC:, and anything you
+      add on the command line wins over the file.
+
+  @{b}EdgeSnap ZONES=halves EDGEPX=24@{ub}
+      Start it with those settings for this run.
+
+  @{b}EdgeSnap QUIT@{ub}
+      Stop the copy that is running, and start nothing. This is what
+      the installer uses to replace a running EdgeSnap without a
+      reboot. Starting EdgeSnap a second time never starts another
+      copy: on AmigaOS 4 and MorphOS it is refused, on AROS it opens
+      the settings window of the copy that runs. Only QUIT stops it.
+
+  @{b}SYS:Prefs/EdgeSnap OFFSCREEN QUERY|ON|OFF@{ub}
+      Ask or set whether windows can move off-screen, the system's
+      own setting, without opening the window. QUERY returns 0 when
+      they can and 5 when they cannot. On AROS the command is
+      @{b}EdgeSnap OFFSCREEN QUERY|ON|OFF@{ub}.
+
+Run from a Shell rather than with @{b}Run >NIL:@{ub} (on AROS
+@{b}Run >NIL: <NIL:@{ub}) and it prints what it decides, drag by drag,
+which helps when something does not behave as expected.
+
+Settings are re-read while it runs: whatever writes
+@{b}ENV:EdgeSnap.prefs@{ub} (the preferences window, an editor, a
+script) is noticed at once. On AROS the preferences window saves the
+file as IFF, the way AROS keeps its own preferences; a plain text file,
+such as the commented template, is read just the same.
+
+@endnode
+
+@node AREXX "From ARexx"
+@{b}From ARexx@{ub}
+
+EdgeSnap answers at the ARexx port @{b}EDGESNAP@{ub}, so a script, a
+button in a dock or a file manager, or a line in the Shell can do what
+the hotkeys do:
+
+  rx "ADDRESS EDGESNAP 'SNAP LEFT'"
+
+  @{b}SNAP ZONE/A,TITLE/K@{ub}
+      Snap a window. ZONE is LEFT, RIGHT, MAXIMIZE, TOPLEFT, TOPRIGHT,
+      BOTTOMLEFT, BOTTOMRIGHT or CENTRE. LEFT and RIGHT again take the
+      width cycle, as the hotkeys do.
+  @{b}RESTORE TITLE/K@{ub}
+      Put it back where it was before its first snap.
+  @{b}QUERY TITLE/K@{ub}
+      RESULT is where the window is snapped: one of the zones above,
+      PLACED for a place a program chose, NONE when it is not snapped.
+  @{b}SELECT@{ub}
+      Open the selector under the pointer.
+  @{b}PREFS@{ub}
+      Open the preferences window.
+  @{b}ENABLE@{ub}, @{b}DISABLE@{ub}
+      What Exchange's buttons do.
+  @{b}VERSION@{ub}, @{b}HELP@{ub}
+      RESULT is the version of EdgeSnap and of the library, or the
+      list of commands.
+  @{b}QUIT@{ub}
+      Stop EdgeSnap.
+
+Without TITLE a command acts on the active window. From a Shell that
+is the Shell itself, so TITLE names another one: an AmigaDOS pattern,
+matched against the window titles without regard to case, screens from
+the front; the first window that matches is taken.
+
+  /* the drawer of the RAM disk on the left, a Shell on the right */
+  OPTIONS RESULTS
+  ADDRESS EDGESNAP
+  'SNAP LEFT TITLE="Ram Disk#?"'
+  'SNAP RIGHT TITLE=#?Shell#?'
+  'QUERY TITLE="Ram Disk#?"'
+  SAY RESULT
+
+The return codes are the usual ones: 0 when it was done, 5 when it was
+refused (no window matches, or the library said no, for instance to a
+window that cannot be resized), 10 for a command or a word the port
+does not know. RESULT needs @{b}OPTIONS RESULTS@{ub} in the script.
+
+ARexx itself must be installed and running (RexxMast); EdgeSnap only
+needs rexxsyslib.library to open its port, and works without it. On
+MorphOS that means the ARexx interpreter installed on top of the
+system's own rexxsyslib, which has none. On AROS One the command is
+@{b}SYS:Rexxc/RX@{ub}, and its RC after a command to a port is not to be
+trusted: the trace shows the real code, and RESULT works as
+everywhere.
+
+@endnode
+
+@node LIBRARY "For programmers"
+@{b}For programmers@{ub}
+
+@{b}Two version numbers, and why@{ub}
+EdgeSnap is 0.63: a beta, complete in what it does and tested on real
+MorphOS hardware, on a Raspberry Pi 400 with AROS, and on AmigaOS 4,
+MorphOS, AROS x86_64 and AROS i386 under emulation.
+@{b}edgesnap.library@{ub} says 2.28, and that is not a mistake: a
+library's version is its interface, not its product. It reached 2 when
+the seam was added to the API, and the revision climbs with every build
+meant to replace an earlier one, because that is how the installer
+decides whether to replace it.
+
+While EdgeSnap is below 1.0, treat the library's interface as @{b}not
+frozen@{ub}: calls are only ever added at the end, never moved or
+removed, but names and arguments may still change if a better shape
+turns up. If you build on it now, say which revision you built against,
+and check lib_Revision before using a call added after 2.2.
+
+On AmigaOS 4 and MorphOS the behaviour lives in
+@{b}edgesnap.library@{ub}, not in the commodity. On AROS the commodity
+has the same engine built in and needs no library; the library is an
+archive of its own there, EdgeSnap-library-2.28-AROS.lha, for the
+programs that want it. The commodity is a client like any other: it contributes
+raw input and draws the preview frame and the seam, and every decision
+happens inside the library. So another program can ask for the same
+things:
+
+  @{b}Snapping@{ub}
+  ESnap_SnapWindow           place a window in a zone
+  ESnap_UnsnapWindow         put it back where it was
+  ESnap_QueryWindow          which zone a window is in
+  ESnap_ExcludeWindow        keep a window out of snapping
+
+  @{b}The seam between two windows@{ub}
+  ESnap_QueryDivider         the seam of the layout
+  ESnap_QueryDividerAt       the seam nearest a point
+  ESnap_MoveDivider          move the seam, resizing both sides
+  ESnap_MoveDividerAt        move a named seam
+
+  @{b}Screen and windows (2.5, 2.6, 2.11)@{ub}
+  ESnap_QueryScreenArea      where windows may go, docks left clear
+  ESnap_QueryWorkAreas       the same, with an id that outlives a
+                             screen-mode change
+  ESnap_QueryWindows         the windows of a screen, with their state
+  ESnap_QueryGeneration      a number that moves when anything did
+  ESnap_QueryWindowSerial    an identity for a window that its
+  ESnap_FindWindow           address cannot give
+  ESnap_PlaceWindow          put a window in a rectangle
+  ESnap_PlaceWindowsA        put several at once, a whole layout
+
+  @{b}Clients and groups (2.10, 2.12, 2.20)@{ub}
+  ESnap_RegisterClient       one client owns the interactive engine,
+  ESnap_UnregisterClient     any number may own layouts
+  ESnap_CreateGroup          windows a layout client looks after,
+  ESnap_GroupAddWindow       optionally locked against everyone
+  ESnap_GroupRemoveWindow    else, the commodity's drag included
+  ESnap_QueryGroupOf
+  ESnap_DeleteGroup
+  ESnap_SetGroupOptionsA     a group's gap between its windows and
+                             margins around them
+
+  @{b}The seams of a group (2.24)@{ub}
+  ESnap_QueryDividers        the seams between a group's windows,
+                             each with a token
+  ESnap_MoveDividerT         move the seam a token names; the gap
+                             stays as it is
+  ESnap_QueryDividerWindows  the windows on each side of it
+
+  @{b}Running it@{ub}
+  ESnap_Enable               switch snapping, or a layout, on or off
+  ESnap_SetOptionsA          the settings, as tags
+  ESnap_IgnoreWindows        a frontend's own windows
+  ESnap_FeedInput            a frontend's input, and what it did
+  ESnap_FeedMotion
+  ESnap_ResetInput
+
+The library validates every window handle on every call, so a window
+that has been closed gives an error rather than a crash. The contract
+of every call, with what it returns and from which revision it exists,
+is in @{b}include/edgesnap.h@{ub} in the source repository.
+
+@{b}esnaptest@{ub}, in this package's os4 and mos drawers, and in the
+library's archive on AROS, is a small client that opens the library and
+drives the whole API: a worked example, and the quickest way to see
+which revision a machine is really running.
+
+@endnode
+
+@node AUTHOR "Licence and author"
+@{b}Licence and author@{ub}
+
+EdgeSnap was written by @{b}Michele Dipace@{ub}
+<michele.dipace@kaffeine.net>.
+
+The icons are by @{b}Carlo Spadoni@{ub}, who drew them for EdgeSnap
+and let me ship them with it.
+
+It is distributed under the MIT licence: you may use, copy, change
+and redistribute it, including in commercial work, as long as the
+copyright notice and the licence text travel with it. It comes with
+no warranty.
+
+@{b}Source, and where to report what you find@{ub}
+EdgeSnap is still a beta, and every report has made it better: the
+docks it missed, the corners, the push against the edge all came from
+people who wrote in. If it covers your dock, misses your seam, or draws
+something odd, that is exactly the report worth having:
+
+  https://github.com/kaffeine1/edgesnap/issues
+
+The same place holds the source, the design notes and what was learned
+the hard way on each system.
+
+@endnode

@@ -1,0 +1,9 @@
+# EdgeSnap's catalogs, in the program's own drawer (PROGDIR:Catalogs).
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+%build_catalogs mmake=contrib-workbench-edgesnap-catalogs \
+    name=edgesnap subdir= source= \
+    dir=$(AROS_CONTRIB)/Utilities/Workbench/EdgeSnap/Catalogs
+
+%common
