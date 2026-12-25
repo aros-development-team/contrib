@@ -1,0 +1,32 @@
+# perl-cross hints for AROS (posixc.library, programs built with -nix).
+# Installed as cnf/hints/aros. What the cross configure cannot find out by
+# compiling and linking is set here.
+
+d_voidsig='define'
+d_nanosleep='define'
+d_clock='define'
+d_clock_gettime='define'
+d_clock_getres='define'
+d_clock_nanosleep='undef'
+
+# There is no fork(). vfork() takes its place (see the port's diff): system(),
+# pipe opens and backticks work, a child that goes on running Perl code does
+# not.
+d_fork='define'
+d_vfork='define'
+
+# times() is a stub
+d_times='undef'
+
+# posixc.library has tzname[] (static link library part)
+d_tzname='define'
+
+# libraries to test
+libswanted='m'
+
+d_procselfexe='undef'
+
+st_ino_sign=-1
+st_ino_size=8
+
+d_fcntl_can_lock='undef'

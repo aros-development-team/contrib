@@ -1,0 +1,52 @@
+diff -ruN perl-5.42.0/ext/Errno/Errno_pm.PL perl-5.42.0.aros/ext/Errno/Errno_pm.PL
+--- perl-5.42.0/ext/Errno/Errno_pm.PL	2023-12-22 10:47:13.000000000 +0000
++++ perl-5.42.0.aros/ext/Errno/Errno_pm.PL	2026-12-24 21:57:13.028197955 +0000
+@@ -103,6 +103,8 @@
+ 		    and -x $upup_cppstdin);
+ 	$cppstdin = $upup_cppstdin if $cppstdin_is_wrapper;
+     }
++    # The header names are taken from the line markers in the output.
++    $cppstdin =~ s/ -P\b// if $Config{osname} eq 'aros';
+     return "$cppstdin $Config{cppflags} $Config{cppminus}";
+ }
+ 
+diff -ruN perl-5.42.0/ext/POSIX/POSIX.xs perl-5.42.0.aros/ext/POSIX/POSIX.xs
+--- perl-5.42.0/ext/POSIX/POSIX.xs	2025-06-24 16:23:20.000000000 +0100
++++ perl-5.42.0.aros/ext/POSIX/POSIX.xs	2026-12-24 21:57:13.026867155 +0000
+@@ -1482,6 +1482,18 @@
+ #define tcsetattr(x,y,z) not_here("tcsetattr")
+ #endif
+ 
++#if defined(__AROS__)
++/* posixc.library has no ctermid() and pause(), and its termios lacks these */
++#  define ctermid(x) (not_here("ctermid"), (char *)NULL)
++#  define pause() not_here("pause")
++#  ifdef I_TERMIOS
++#    define tcdrain(x) not_here("tcdrain")
++#    define tcflush(x,y) not_here("tcflush")
++#    define tcsendbreak(x,y) not_here("tcsendbreak")
++#    define tcflow(x,y) not_here("tcflow")
++#  endif
++#endif
++
+ /* Possibly needed prototypes */
+ #ifndef WIN32
+ START_EXTERN_C
+diff -ruN perl-5.42.0/iperlsys.h perl-5.42.0.aros/iperlsys.h
+--- perl-5.42.0/iperlsys.h	2025-06-24 16:23:20.000000000 +0100
++++ perl-5.42.0.aros/iperlsys.h	2026-12-24 21:57:13.025807955 +0000
+@@ -1119,7 +1119,13 @@
+ #  define PerlProc_setjmp(b, n) Sigsetjmp((b), (n))
+ #  define PerlProc_longjmp(b, n)Siglongjmp((b), (n))
+ #  define PerlProc_signal(n, h) signal((n), (h))
+-#  define PerlProc_fork()       my_fork()
++#  if defined(__AROS__)
++/* AROS has vfork() only, and it has to be called by the function that goes
++ * on to exec, not through a wrapper. */
++#    define PerlProc_fork()     vfork()
++#  else
++#    define PerlProc_fork()     my_fork()
++#  endif
+ #  define PerlProc_getpid()     getpid()
+ #  define PerlProc_gettimeofday(t,z)    gettimeofday((t),(z))
+ 

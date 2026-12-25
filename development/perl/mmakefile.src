@@ -1,0 +1,84 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+# Perl is cross-compiled with perl-cross (a replacement for Configure that
+# does not need to run target programs), which is unpacked over the Perl
+# source tree. It builds in its source directory.
+
+PERL_VERSION      := 5.42.0
+PERLCROSS_VERSION := 1.6.5
+PERL_REPO         := https://www.cpan.org/src/5.0
+PERLCROSS_REPO    := https://github.com/arsv/perl-cross/releases/download/$(PERLCROSS_VERSION)
+
+PERL_PORTDIR      := $(PORTSDIR)/perl
+PERL_SRCDIR       := $(PERL_PORTDIR)/perl-$(PERL_VERSION)
+PERLCROSS_SRCDIR  := $(PERL_PORTDIR)/perl-cross-$(PERLCROSS_VERSION)
+PERL_STAMPDIR     := $(GENDIR)/$(CURDIR)
+
+PERL_TOOLPREFIX   := $(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-
+PERL_CC           := $(PERL_TOOLPREFIX)gcc
+
+# -Dfork=vfork: there is no fork(). system(), pipe opens and backticks work
+# through vfork(); a child that goes on running Perl code does not.
+PERL_CCFLAGS      := -nix -D_GNU_SOURCE -Dfork=vfork $(TARGET_ISA_CFLAGS)
+PERL_LDFLAGS      := -nix $(TARGET_ISA_CFLAGS)
+
+# Extensions that are left out:
+#  - Compress-Raw-Zlib, IO-Compress: the bundled zlib clashes with the
+#    z.library header.
+#  - Socket: needs bsdsocket.library.
+#  - PerlIO-mmap: there is no mmap().
+#  - re: its copy of the regex compiler collides with the core's when it is
+#    linked statically.
+#  - Time-HiRes: its Makefile.PL does not get through the cross build.
+PERL_NOMODS       := cpan/Compress-Raw-Zlib,cpan/IO-Compress,cpan/Socket,ext/PerlIO-mmap,ext/re,dist/Time-HiRes
+
+# Every extension is linked into the interpreter (no loadable modules).
+# DynaLoader is built from dl_none.xs: modules take its presence for the
+# sign that they run in the full interpreter.
+PERL_OPTS := --target=$(AROS_TARGET_CPU)-aros \
+    --target-tools-prefix=$(PERL_TOOLPREFIX) --with-cc="$(PERL_CC)" \
+    --sysroot=$(AROS_DEVELOPER) --prefix=/$(AROS_DIR_DEVELOPER) \
+    -Dccflags="$(PERL_CCFLAGS)" -Dldflags="$(PERL_LDFLAGS)" -Dcccdlflags=" " \
+    -Dusethreads=undef -Duseshrplib=undef \
+    -Dusedl=define -Ddlsrc=dl_none.xs --all-static \
+    -Dosname=aros --disable-mod=$(PERL_NOMODS)
+
+#MM development-perl : development-perl-fetch
+#MM- development-perl-fetch : development-perl-src-fetch development-perl-cross-fetch
+
+%fetch mmake=development-perl-src-fetch archive=perl-$(PERL_VERSION) \
+    suffixes="tar.xz" destination=$(PERL_PORTDIR) \
+    archive_origins="$(PERL_REPO)" \
+    patches_specs=perl-$(PERL_VERSION)-aros.diff:perl-$(PERL_VERSION):-f,-p1
+
+%fetch mmake=development-perl-cross-fetch archive=perl-cross-$(PERLCROSS_VERSION) \
+    suffixes="tar.gz" destination=$(PERL_PORTDIR) \
+    archive_origins="$(PERLCROSS_REPO)"
+
+.PHONY : development-perl
+development-perl : $(PERL_STAMPDIR)/.installed
+
+# perl-cross over the Perl tree, the AROS hints, and module files for the
+# statically linked extensions: perl-cross only builds their archives.
+$(PERL_STAMPDIR)/.prepared : $(SRCDIR)/$(CURDIR)/aros.hints
+	%mkdirs_q $(PERL_STAMPDIR)
+	$(CP) -r $(PERLCROSS_SRCDIR)/. $(PERL_SRCDIR)/
+	$(CP) $(SRCDIR)/$(CURDIR)/aros.hints $(PERL_SRCDIR)/cnf/hints/aros
+	$(SED) -i 's/LINKTYPE=static static$$/LINKTYPE=static static pm_to_blib/' $(PERL_SRCDIR)/Makefile
+	$(TOUCH) $@
+
+$(PERL_STAMPDIR)/.configured : $(PERL_STAMPDIR)/.prepared
+	cd $(PERL_SRCDIR) && ./configure $(PERL_OPTS)
+	$(TOUCH) $@
+
+# perl-cross has makefile variables of its own called TOP and CURDIR: the
+# ones this makefile was started with must not reach its makefiles.
+$(PERL_STAMPDIR)/.installed : MAKEOVERRIDES :=
+$(PERL_STAMPDIR)/.installed : $(PERL_STAMPDIR)/.configured
+	$(MAKE) -C $(PERL_SRCDIR)
+	$(MAKE) -C $(PERL_SRCDIR) DESTDIR=$(AROSDIR) install
+	$(TOUCH) $@
+
+%common
