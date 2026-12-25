@@ -1,0 +1,37 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+#MM- development : development-xz
+
+XZ_VERSION := 5.8.4
+
+# The source is the one the system's lzma library is built from
+# (workbench/libs/lzma fetches and patches it).
+#MM- development-xz : xz-fetch
+
+# Only the xz program is wanted: it is linked with the liblzma built here
+# from the same source, and nothing else from the package is installed
+# (the system has its own lzma library and headers).
+XZ_OPTS := --disable-shared --enable-static --enable-threads=no \
+           --enable-sandbox=no --disable-nls --disable-doc --disable-scripts \
+           --disable-xzdec --disable-lzmadec --disable-lzmainfo
+
+%build_with_configure mmake=development-xz \
+    srcdir="$(PORTSDIR)/xz/xz-$(XZ_VERSION)" basedir= gendir="$(GENDIR)/$(CURDIR)/xz" \
+    prefix="$(AROS_DEVELOPER)" aros_prefix="/$(AROS_DIR_DEVELOPER)" nix=yes \
+    extraoptions="$(XZ_OPTS)" install_target= \
+    postinstall=development-xz-install
+
+XZ_BUILDDIR := $(GENDIR)/$(CURDIR)/xz
+
+# tar runs "xz" to read and write .tar.xz archives; unxz and xzcat are the
+# same program under the names it checks for.
+#MM
+development-xz-install :
+	%mkdirs_q $(AROS_DEVELOPER)/bin
+	$(Q)$(CP) $(XZ_BUILDDIR)/src/xz/xz $(AROS_DEVELOPER)/bin/xz
+	$(Q)$(CP) $(XZ_BUILDDIR)/src/xz/xz $(AROS_DEVELOPER)/bin/unxz
+	$(Q)$(CP) $(XZ_BUILDDIR)/src/xz/xz $(AROS_DEVELOPER)/bin/xzcat
+
+%common
