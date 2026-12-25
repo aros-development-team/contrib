@@ -172,7 +172,7 @@ int pipe(int filedes[2])
 #endif
 #endif
 
-        filedes[1] = open(pipe_name, O_WRONLY|O_CREAT);
+        filedes[1] = open(pipe_name, O_WRONLY|O_CREAT, 0600);
         filedes[0] = open(pipe_name, O_RDONLY);
 
     if (filedes[0] == -1 || filedes[1] == -1)
@@ -770,6 +770,7 @@ struct userdata
         struct op *t;
         int flags;
         struct Task *parent;
+        volatile int done;      /* the child has finished executing */
 };
 
 LONG execute_child(STRPTR args, int len)
@@ -779,8 +780,10 @@ LONG execute_child(STRPTR args, int len)
         struct Task *parent;
         struct Task *this;
         struct globals globenv;
+        struct userdata *ud;
 
         this = FindTask(0);
+        ud = (struct userdata *)this->tc_UserData;
         t = ((struct userdata *)this->tc_UserData)->t;
         flags = ((struct userdata*)this->tc_UserData)->flags;
         parent = ((struct userdata*)this->tc_UserData)->parent;
@@ -789,14 +792,28 @@ LONG execute_child(STRPTR args, int len)
         e->type=E_SUBSHELL;
         if(!(ksh_sigsetjmp(e->jbuf,0)))
         {
+#if defined(__AROS__)
+            /* The status of a builtin, a function or a command that was
+               not found is the child's result as well. A program that is
+               run sets lastresult itself. */
+            if (t->type == TEXEC)
+                execute(t, flags & (XEXEC | XERROK));
+            else
+                lastresult = execute(t, flags & (XEXEC | XERROK));
+#else
             execute(t, flags & (XEXEC | XERROK));
+#endif
         }
         else
         {
             lastresult = exstat;
         }
         restoreenv(&globenv);
-#if !defined(__amigaos4__)
+#if defined(__AROS__)
+        /* The parent goes on once this is set; the signal that ends its
+           wait comes when the process is gone. */
+        ud->done = 1;
+#elif !defined(__amigaos4__)
         Forbid();
         Signal(parent, SIGBREAKF_CTRL_F);
 #endif
@@ -842,6 +859,7 @@ exchild(struct op *t, int flags,
         taskdata.t      = t;
         taskdata.flags  = flags & (XEXEC | XERROK);
         taskdata.parent = thisTask;
+        taskdata.done   = 0;
         for(i = 0; i < 3; i++)
         {
             __get_default_file(i, &amigafd[i]);
@@ -886,6 +904,11 @@ exchild(struct op *t, int flags,
                 proc->pr_Task.tc_UserData = &taskdata;
 #endif
                 Wait(SIGBREAKF_CTRL_F);
+#elif defined(__AROS__)
+                /* SIGF_CHILD may be left over from another child: wait for
+                   this one, which shares the shell's state while it runs. */
+                while (!taskdata.done)
+                    Wait(SIGF_CHILD);
 #else
                 Wait(SIGF_CHILD);
 #endif

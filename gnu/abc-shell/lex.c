@@ -330,7 +330,11 @@ yylex(int cf)
                                  * $ ` \.").
                                  */
                                 statep->ls_sbquote.indquotes = 0;
-                                if (!Flag(FPOSIX)) {
+                                /* Also in POSIX mode: POSIX leaves \" in
+                                 * "`...`" undefined, every other shell
+                                 * takes it for a double quote, and
+                                 * configure scripts rely on that. */
+                                {
                                         Lex_state *s = statep;
                                         Lex_state *base = state_info.base;
                                         while (1) {
