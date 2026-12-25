@@ -10,3 +10,27 @@ diff -ruN make-4.4.1/src/arscan.c make-4.4.1.aros/src/arscan.c
  #  include <ar.h>
  # else
     /* These platforms don't have <ar.h> but have archives in the same format
+diff -ruN make-4.4.1/src/main.c make-4.4.1.aros/src/main.c
+--- make-4.4.1/src/main.c	2026-12-24 13:10:01.157905086 +0000
++++ make-4.4.1.aros/src/main.c	2026-12-24 13:10:01.167561186 +0000
+@@ -1160,7 +1160,7 @@
+     }
+ }
+ 
+-#ifdef MK_OS_ZOS
++#if defined(MK_OS_ZOS) || defined(__AROS__)
+ extern char **environ;
+ #endif
+ 
+@@ -1189,6 +1189,11 @@
+   no_default_sh_exe = 1;
+ #endif
+ 
++#ifdef __AROS__
++  /* The startup code calls main() with two arguments.  */
++  envp = environ;
++#endif
++
+   initialize_variable_output ();
+ 
+   /* Useful for attaching debuggers, etc.  */

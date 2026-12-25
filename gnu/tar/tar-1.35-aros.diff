@@ -37,7 +37,7 @@ diff -ruN tar-1.35/gnu/getprogname.c tar-1.35.aros/gnu/getprogname.c
  # endif
 diff -ruN tar-1.35/lib/rtapelib.c tar-1.35.aros/lib/rtapelib.c
 --- tar-1.35/lib/rtapelib.c	2023-06-17 07:46:55.000000000 +0100
-+++ tar-1.35.aros/lib/rtapelib.c	2026-07-27 14:32:49.106675216 +0100
++++ tar-1.35.aros/lib/rtapelib.c	2026-12-24 19:22:07.736197028 +0000
 @@ -367,8 +367,10 @@
  
    if (!pw)
@@ -49,7 +49,21 @@ diff -ruN tar-1.35/lib/rtapelib.c tar-1.35.aros/lib/rtapelib.c
    if (gid != getegid () && setgid (gid) != 0 && errno != EPERM)
      return "setgid";
    if (uid != geteuid () && setuid (uid) != 0 && errno != EPERM)
-@@ -510,7 +512,11 @@
+@@ -453,9 +455,13 @@
+   assume (remote_file);
+ 
+   /* FIXME: Should somewhat validate the decoding, here.  */
++#ifndef __AROS__
++  /* On AROS the host name is left to the remote shell: looking it up here
++     would make tar need bsdsocket.library just to start.  */
+   if (gethostbyname (remote_host) == NULL)
+     error (EXIT_ON_EXEC_ERROR, 0, _("Cannot connect to %s: resolve failed"),
+ 	   remote_host);
++#endif
+ 
+   if (remote_user && *remote_user == '\0')
+     remote_user = 0;
+@@ -510,7 +516,11 @@
  	return -1;
        }
  
@@ -114,22 +128,51 @@ diff -ruN tar-1.35/src/checkpoint.c tar-1.35.aros/src/checkpoint.c
  	  }
  	}
      }
+diff -ruN tar-1.35/src/common.h tar-1.35.aros/src/common.h
+--- tar-1.35/src/common.h	2023-07-17 15:07:12.000000000 +0100
++++ tar-1.35.aros/src/common.h	2026-12-24 17:36:54.364466445 +0000
+@@ -741,7 +741,14 @@
+ _Noreturn void write_fatal (char const *name);
+ _Noreturn void write_fatal_details (char const *name, ssize_t status, size_t size);
+ 
++#ifdef __AROS__
++/* AROS has no fork(); posixc.library provides vfork()+exec, and vfork()
++   has to be called from the function that goes on to exec.  */
++pid_t xfork_result (pid_t p);
++# define xfork() xfork_result (vfork ())
++#else
+ pid_t xfork (void);
++#endif
+ void xpipe (int fd[2]);
+ 
+ void *page_aligned_alloc (void **ptr, size_t size);
 diff -ruN tar-1.35/src/misc.c tar-1.35.aros/src/misc.c
 --- tar-1.35/src/misc.c	2023-07-17 15:07:12.000000000 +0100
-+++ tar-1.35.aros/src/misc.c	2026-07-27 14:25:47.816517896 +0100
-@@ -1195,7 +1195,12 @@
++++ tar-1.35.aros/src/misc.c	2026-12-24 17:36:54.364598545 +0000
+@@ -1192,6 +1192,15 @@
+ }
+ 
+ /* Fork, aborting if unsuccessful.  */
++#ifdef __AROS__
++pid_t
++xfork_result (pid_t p)
++{
++  if (p == (pid_t) -1)
++    call_arg_fatal ("fork", _("child process"));
++  return p;
++}
++#else
  pid_t
  xfork (void)
  {
-+#ifdef __AROS__
-+  /* AROS has no fork(); posixc.library provides vfork()+exec. */
-+  pid_t p = vfork ();
-+#else
-   pid_t p = fork ();
-+#endif
-   if (p == (pid_t) -1)
+@@ -1200,6 +1209,7 @@
      call_arg_fatal ("fork", _("child process"));
    return p;
+ }
++#endif
+ 
+ /* Create a pipe, aborting if unsuccessful.  */
+ void
 diff -ruN tar-1.35/src/tar.c tar-1.35.aros/src/tar.c
 --- tar-1.35/src/tar.c	2023-07-10 08:29:17.000000000 +0100
 +++ tar-1.35.aros/src/tar.c	2026-07-27 14:25:47.816797396 +0100

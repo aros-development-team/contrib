@@ -13,8 +13,12 @@ NOWARN_FLAGS := $(NOWARN_IMPLICIT_FUNCTION_DECL)
 USER_CFLAGS := $(CFLAGS_GNU99) $(NOWARN_FLAGS)
 
 COREUTILS_SUFFIXES=tar.xz tar.bz2
-COREUTILS_OPTS=--disable-year2038 --disable-silent-rules --enable-no-install-program=stdbuf
+# The checksum tools use their own hash code: libcrypto needs bsdsocket.library,
+# which the tools must not depend on to start.
+# For the same reason hostname and uname take the host name from uname(), not
+# from bsdsocket.library through the net link library.
+COREUTILS_OPTS=--disable-year2038 --disable-silent-rules --enable-no-install-program=stdbuf --enable-install-program=hostname --with-openssl=no
 
 %fetch_and_build_gnu_development package=coreutils version=$(COREUTILS_VERSION) patch=$(APPLYPATCH) \
     extraoptions="$(COREUTILS_OPTS)" suffixes="$(COREUTILS_SUFFIXES)" \
-    use_build_env=yes config_env_extra="GETHOSTNAME_LIB=-lnet LIBS=-lnet" 
+    use_build_env=yes config_env_extra="gl_cv_amigaos_gethostname=no"

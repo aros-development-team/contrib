@@ -194,8 +194,25 @@ diff -ruN findutils-4.11.0/lib/fdleak.c findutils-4.11.0.aros/lib/fdleak.c
  fd_is_cloexec (int fd)
 diff -ruN findutils-4.11.0/xargs/xargs.c findutils-4.11.0.aros/xargs/xargs.c
 --- findutils-4.11.0/xargs/xargs.c	2026-07-08 09:20:59.000000000 +0100
-+++ findutils-4.11.0.aros/xargs/xargs.c	2026-07-27 11:19:36.397335139 +0100
-@@ -1354,7 +1354,11 @@
++++ findutils-4.11.0.aros/xargs/xargs.c	2026-12-24 17:59:55.140757454 +0000
+@@ -1254,7 +1254,16 @@
+ 
+      We use 0 here in order to avoid generating a data structure that appears
+      to indicate that we (the child) have a child. */
++#ifdef __AROS__
++  /* The child of vfork() shares the memory of the parent: adding the
++     process here would count it twice. Only look the slot up. */
++  unsigned int slot;
++
++  for (slot = 0; slot < pids_alloc && pids[slot]; slot++)
++    ;
++#else
+   unsigned int slot = add_proc (0);
++#endif
+   set_slot_var (slot);
+ 
+   if (!keep_stdin || open_tty)
+@@ -1354,7 +1363,11 @@
  
        /* If we run out of processes, wait for a child to return and
           try again.  */
