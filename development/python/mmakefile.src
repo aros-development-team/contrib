@@ -1,0 +1,81 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+PYTHON_VERSION := 3.13.5
+PYTHON_REPO    := https://www.python.org/ftp/python/$(PYTHON_VERSION)
+
+# The interpreter is built by the build machine's Python of the same
+# major.minor version: CPython's cross build needs it to run its generators.
+PYTHON_OPTS := --with-build-python=$(PYTHON) --disable-shared \
+               --without-ensurepip --disable-ipv6 --disable-test-modules \
+               --without-mimalloc
+PYTHON_ENV  := ac_cv_file__dev_ptmx=no ac_cv_file__dev_ptc=no
+
+# Modules that are left out:
+#  - _socket, _ssl, _hashlib: they need bsdsocket.library, whose link library
+#    stops a program at startup when no network stack is running. hashlib
+#    falls back on the interpreter's own hash implementations.
+#  - _posixsubprocess, _multiprocessing: they need fork().
+#  - termios, syslog, resource: the C library lacks what they use.
+#  - _pickle: its opcode names collide with exec/types.h; pickle falls back
+#    on its Python implementation.
+PYTHON_NOMODULES := _socket _ssl _hashlib _posixsubprocess _multiprocessing \
+                    termios syslog resource _pickle
+PYTHON_ENV  += $(foreach m,$(PYTHON_NOMODULES),py_cv_module_$(m)=n/a)
+# There are no loadable modules: every extension module is linked into the
+# interpreter.
+PYTHON_ENV  += MODULE_BUILDTYPE=static ac_cv_func_dlopen=no ac_cv_header_dlfcn_h=no
+# gettext is not linked in
+PYTHON_ENV  += ac_cv_header_libintl_h=no
+
+%fetch_and_build mmake=development-python package=Python \
+    version=$(PYTHON_VERSION) suffixes="tar.xz" patch=yes \
+    package_repo="$(PYTHON_REPO)" \
+    prefix="$(AROS_DEVELOPER)" aros_prefix="/$(AROS_DIR_DEVELOPER)" nix=yes \
+    extraoptions="$(PYTHON_OPTS)" config_env_extra="$(PYTHON_ENV)"
+
+# Pure Python packages that the AROS configure script and the Mesa code
+# generators need (mako with markupsafe, yaml). Only their Python sources are
+# installed; the optional C accelerators are left out.
+PYTHON_SITE        := $(AROS_DEVELOPER)/lib/python3.13/site-packages
+PYPI_REPO          := https://files.pythonhosted.org/packages/source
+MAKO_VERSION       := 1.3.10
+MARKUPSAFE_VERSION := 3.0.2
+PYYAML_VERSION     := 6.0.2
+
+#MM- development-python-modules : development-python-mako \
+#MM     development-python-markupsafe development-python-yaml
+#MM development-python-mako : development-python-mako-fetch
+#MM development-python-markupsafe : development-python-markupsafe-fetch
+#MM development-python-yaml : development-python-yaml-fetch
+
+%fetch mmake=development-python-mako-fetch archive=mako-$(MAKO_VERSION) \
+    suffixes="tar.gz" destination=$(PORTSDIR)/python-mako \
+    archive_origins="$(PYPI_REPO)/m/mako"
+
+%fetch mmake=development-python-markupsafe-fetch archive=markupsafe-$(MARKUPSAFE_VERSION) \
+    suffixes="tar.gz" destination=$(PORTSDIR)/python-markupsafe \
+    archive_origins="$(PYPI_REPO)/m/markupsafe"
+
+%fetch mmake=development-python-yaml-fetch archive=pyyaml-$(PYYAML_VERSION) \
+    suffixes="tar.gz" destination=$(PORTSDIR)/python-yaml \
+    archive_origins="$(PYPI_REPO)/p/pyyaml"
+
+#MM
+development-python-mako :
+	%mkdirs_q $(PYTHON_SITE)
+	$(CP) -r $(PORTSDIR)/python-mako/mako-$(MAKO_VERSION)/mako $(PYTHON_SITE)/
+
+#MM
+development-python-markupsafe :
+	%mkdirs_q $(PYTHON_SITE)
+	$(CP) -r $(PORTSDIR)/python-markupsafe/markupsafe-$(MARKUPSAFE_VERSION)/src/markupsafe $(PYTHON_SITE)/
+	$(RM) $(PYTHON_SITE)/markupsafe/_speedups.c
+
+#MM
+development-python-yaml :
+	%mkdirs_q $(PYTHON_SITE)
+	$(CP) -r $(PORTSDIR)/python-yaml/pyyaml-$(PYYAML_VERSION)/lib/yaml $(PYTHON_SITE)/
+
+%common

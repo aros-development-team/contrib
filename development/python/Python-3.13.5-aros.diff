@@ -1,0 +1,75 @@
+diff -ruN Python-3.13.5/configure Python-3.13.5.aros/configure
+--- Python-3.13.5/configure	2025-06-11 15:36:57.000000000 +0000
++++ Python-3.13.5.aros/configure	2026-12-24 20:58:21.545481943 +0000
+@@ -4067,6 +4067,9 @@
+ 	*-*-wasi*)
+ 	    ac_sys_system=WASI
+ 	    ;;
++	*-*-aros*)
++	    ac_sys_system=AROS
++	    ;;
+ 	*)
+ 		# for now, limit cross builds to known configurations
+ 		MACHDEP="unknown"
+@@ -4094,6 +4097,7 @@
+ 	linux*) MACHDEP="linux";;
+ 	cygwin*) MACHDEP="cygwin";;
+ 	darwin*) MACHDEP="darwin";;
++	aros*) MACHDEP="aros";;
+ 	'')	MACHDEP="unknown";;
+     esac
+ 
+@@ -4531,6 +4535,9 @@
+ 	wasm32-*-* | wasm64-*-*)
+ 		_host_ident=$host_cpu
+ 		;;
++	*-*-aros*)
++		_host_ident=$host_cpu
++		;;
+ 	*)
+ 		# for now, limit cross builds to known configurations
+ 		MACHDEP="unknown"
+diff -ruN Python-3.13.5/configure.ac Python-3.13.5.aros/configure.ac
+--- Python-3.13.5/configure.ac	2025-06-11 15:36:57.000000000 +0000
++++ Python-3.13.5.aros/configure.ac	2026-12-24 20:58:21.545481943 +0000
+@@ -339,6 +339,9 @@
+ 	*-*-wasi*)
+ 	    ac_sys_system=WASI
+ 	    ;;
++	*-*-aros*)
++	    ac_sys_system=AROS
++	    ;;
+ 	*)
+ 		# for now, limit cross builds to known configurations
+ 		MACHDEP="unknown"
+@@ -366,6 +369,7 @@
+ 	linux*) MACHDEP="linux";;
+ 	cygwin*) MACHDEP="cygwin";;
+ 	darwin*) MACHDEP="darwin";;
++	aros*) MACHDEP="aros";;
+ 	'')	MACHDEP="unknown";;
+     esac
+ 
+@@ -777,6 +781,9 @@
+ 	wasm32-*-* | wasm64-*-*)
+ 		_host_ident=$host_cpu
+ 		;;
++	*-*-aros*)
++		_host_ident=$host_cpu
++		;;
+ 	*)
+ 		# for now, limit cross builds to known configurations
+ 		MACHDEP="unknown"
+diff -ruN Python-3.13.5/Python/pytime.c Python-3.13.5.aros/Python/pytime.c
+--- Python-3.13.5/Python/pytime.c	2025-06-11 15:36:57.000000000 +0000
++++ Python-3.13.5.aros/Python/pytime.c	2026-12-24 21:05:53.748149710 +0000
+@@ -42,6 +42,9 @@
+ #elif SIZEOF_TIME_T == SIZEOF_LONG
+ #  define PY_TIME_T_MAX LONG_MAX
+ #  define PY_TIME_T_MIN LONG_MIN
++#elif SIZEOF_TIME_T == SIZEOF_INT
++#  define PY_TIME_T_MAX INT_MAX
++#  define PY_TIME_T_MIN INT_MIN
+ #else
+ #  error "unsupported time_t size"
+ #endif
