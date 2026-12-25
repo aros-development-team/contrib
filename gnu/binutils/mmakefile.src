@@ -20,8 +20,21 @@ BINUTILS_EXTRAOPTS += --libdir=$(AROS_LIB)
 BINUTILS_EXTRAOPTS += --with-system-zlib
 BINUTILS_EXTRAOPTS += --disable-gprofng
 BINUTILS_EXTRAOPTS += --disable-silent-rules
+# libiberty.a goes into the SDK as well: collect-aros links against it when
+# AROS is built on AROS.
+BINUTILS_EXTRAOPTS += --enable-install-libiberty
 
 BINUTILS_CFLAGS := -DPOSIXC_NO_VAARGS
 
 %fetch_and_build_gnu_development package=binutils version=$(BINUTILS_VERSION) patch=yes \
-    extraoptions=$(BINUTILS_EXTRAOPTS) extracflags="$(BINUTILS_CFLAGS)"
+    extraoptions=$(BINUTILS_EXTRAOPTS) extracflags="$(BINUTILS_CFLAGS)" \
+    postinstall=contrib-gnu-binutils-postinstall
+
+# The tools also under their target prefixed names, as the compiler has
+# them: a build of AROS that runs on AROS finds its toolchain by them.
+BINUTILS_TOOLS := ar as ld ld.bfd nm objcopy objdump ranlib readelf strip
+
+#MM
+contrib-gnu-binutils-postinstall :
+	$(Q)$(foreach t,$(BINUTILS_TOOLS),$(CP) $(AROS_DEVELOPER)/bin/$(t) $(AROS_DEVELOPER)/bin/$(AROS_TARGET_CPU)-aros-$(t) &&) true
+
