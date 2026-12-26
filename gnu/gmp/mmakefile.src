@@ -1,4 +1,4 @@
-# Copyright © 2004-2025, The AROS Development Team. All rights reserved.
+# Copyright © 2004-2026, The AROS Development Team. All rights reserved.
 # $Id$
 
 include $(SRCDIR)/config/aros-contrib.cfg
@@ -14,6 +14,6 @@ GMP_CPPFLAGS := -DPOSIXC_NO_VAARGS
 GMP_CFLAGS :=  $(CFLAGS_GNU99) $(GMP_CPPFLAGS) 
 
 %fetch_and_build_gnu_development package=gmp version=$(GMP_VERSION) patch=yes \
-    extraoptions="$(GMP_EXTRAOPTS)" extracflags="$(GMP_CFLAGS)" nlsflag=no xflag=no
+    extraoptions="$(GMP_EXTRAOPTS)" extracflags="$(OPTIMIZATION_CFLAGS) $(GMP_CFLAGS)" nlsflag=no xflag=no
 
 %common

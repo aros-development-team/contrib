@@ -27,7 +27,7 @@ BINUTILS_EXTRAOPTS += --enable-install-libiberty
 BINUTILS_CFLAGS := -DPOSIXC_NO_VAARGS
 
 %fetch_and_build_gnu_development package=binutils version=$(BINUTILS_VERSION) patch=yes \
-    extraoptions=$(BINUTILS_EXTRAOPTS) extracflags="$(BINUTILS_CFLAGS)" \
+    extraoptions=$(BINUTILS_EXTRAOPTS) extracflags="$(OPTIMIZATION_CFLAGS) $(BINUTILS_CFLAGS)" \
     postinstall=contrib-gnu-binutils-postinstall
 
 # The tools also under their target prefixed names, as the compiler has
