@@ -1,0 +1,85 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+CMAKE_VERSION := 4.5.2
+ARCHBASE := cmake-$(CMAKE_VERSION)
+REPOSITORIES := https://cmake.org/files/v4.5 \
+    https://github.com/Kitware/CMake/releases/download/v$(CMAKE_VERSION)
+
+# cmake, ctest and cpack, installed in the developer tree together with the
+# cmake modules. The compression libraries, expat and curl are the ones AROS
+# provides; libarchive, libuv, jsoncpp and librhash are the bundled copies.
+# libarchive needs iconv for the names in an archive.
+
+# What the static curl library needs, and the socket functions.
+CMAKE_NETLIBS := -lssl -lcrypto -lbrotlidec -lbrotlicommon -lzstd -lz \
+    -lmiami -lnet -lpthread -latomic
+
+CMAKE_OPTIONS := \
+    -DCMAKE_VERBOSE_MAKEFILE:BOOL=OFF \
+    -DBUILD_SHARED_LIBS=OFF \
+    -DBUILD_TESTING=OFF \
+    -DUNIX=1 \
+    -DCMAKE_USE_SYSTEM_LIBRARY_ZLIB=ON \
+    -DCMAKE_USE_SYSTEM_LIBRARY_BZIP2=ON \
+    -DCMAKE_USE_SYSTEM_LIBRARY_LIBLZMA=ON \
+    -DCMAKE_USE_SYSTEM_LIBRARY_ZSTD=ON \
+    -DCMAKE_USE_SYSTEM_LIBRARY_EXPAT=ON \
+    -DCMAKE_USE_SYSTEM_LIBRARY_CURL=ON \
+    -DZLIB_INCLUDE_DIR=$(AROS_INCLUDES) \
+    -DZLIB_LIBRARY=$(AROS_LIB)/libz.a \
+    -DBZIP2_INCLUDE_DIR=$(AROS_INCLUDES) \
+    -DBZIP2_LIBRARIES=$(AROS_LIB)/libbz2.a \
+    -DLIBLZMA_INCLUDE_DIR=$(AROS_INCLUDES) \
+    -DLIBLZMA_LIBRARY=$(AROS_LIB)/liblzma.a \
+    -DZSTD_INCLUDE_DIR=$(AROS_INCLUDES) \
+    -DZSTD_LIBRARY=$(AROS_LIB)/libzstd.a \
+    -DEXPAT_INCLUDE_DIR=$(AROS_INCLUDES) \
+    -DEXPAT_LIBRARY=$(AROS_LIB)/libexpat.a \
+    -DCURL_INCLUDE_DIR=$(AROS_INCLUDES) \
+    -DCURL_LIBRARY=$(AROS_LIB)/libcurl.a \
+    -DICONV_INCLUDE_DIR=$(AROS_CONTRIB_INCLUDES) \
+    -DLIBICONV_PATH=$(AROS_CONTRIB_LIB)/libiconv.a \
+    -DCMAKE_CXX_STANDARD_LIBRARIES='$(CMAKE_NETLIBS)' \
+    -DCMake_ENABLE_DEBUGGER=OFF \
+    -DBUILD_CursesDialog=OFF \
+    -DBUILD_QtDialog=OFF \
+    -DCMake_BUILD_LTO=OFF \
+    -DCMAKE_DOC_DIR=share/doc/cmake \
+    -DCMAKE_DATA_DIR=share/cmake \
+    -DKWSYS_LFS_WORKS=1 \
+    -DHAVE_POLL_FINE_EXITCODE=0
+
+# The AROS headers that the socket headers bring in define names (GLOBAL,
+# STATIC, bind, send ...) that the C++ sources use for their own members.
+CMAKE_CXXDEFS := -DNO_AMIGA_LINKAGE_TYPES -DBSDSOCKET_NOLIBDEFINES
+
+#MM- contrib-development : contrib-development-cmake
+#MM- contrib-development-cmake : development-cmake development-cmake-platform
+
+#MM development-cmake : includes-copy linklibs contrib-curl linklibs-iconv \
+#MM     development-cmake-fetch
+
+%fetch mmake=development-cmake-fetch archive=$(ARCHBASE) destination=$(PORTSDIR)/cmake \
+       location=$(PORTSSOURCEDIR)/cmake archive_origins=$(REPOSITORIES) suffixes="tar.gz" \
+       patches_specs=$(ARCHBASE)-aros.diff:$(ARCHBASE):-p1
+
+%create_patch mmake=development-cmake-create-patch \
+       archive=$(ARCHBASE) srcdir=$(ARCHBASE) suffixes="tar.gz" \
+       location=$(PORTSSOURCEDIR)/cmake destination=$(PORTSDIR)/cmake
+
+%build_with_cmake mmake=development-cmake \
+       srcdir="$(PORTSDIR)/cmake/$(ARCHBASE)" prefix="$(AROS_DEVELOPER)" nix=yes \
+       extracxxflags="$(CMAKE_CXXDEFS)" \
+       extraoptions="$(CMAKE_OPTIONS)"
+
+# The platform description of AROS that the cross builds use, for the
+# cmake that runs on AROS.
+CMAKE_PLATFORMFILES := $(notdir $(wildcard $(SRCDIR)/config/cmake/Platform/*.cmake))
+
+%copy_files_q mmake=development-cmake-platform files=$(CMAKE_PLATFORMFILES) \
+       src=$(SRCDIR)/config/cmake/Platform \
+       dst=$(AROS_DEVELOPER)/share/cmake/Modules/Platform
+
+%common

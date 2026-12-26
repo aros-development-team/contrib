@@ -1,0 +1,1452 @@
+diff -ruN cmake-4.5.2/Source/cmSystemTools.cxx cmake-4.5.2.aros/Source/cmSystemTools.cxx
+--- cmake-4.5.2/Source/cmSystemTools.cxx	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Source/cmSystemTools.cxx	2026-12-25 23:51:08.799010262 +0000
+@@ -1444,7 +1444,18 @@
+ #endif
+ }
+ 
+-#ifdef CMAKE_NO_MKDTEMP
++#if defined(__AROS__)
++namespace {
++// AROS has no mkdtemp().
++char* cm_mkdtemp(char* template_)
++{
++  if (mktemp(template_) == nullptr || mkdir(template_, 0700) != 0) {
++    return nullptr;
++  }
++  return template_;
++}
++}
++#elif defined(CMAKE_NO_MKDTEMP)
+ namespace {
+ char* cm_mkdtemp_fallback(char* template_)
+ {
+@@ -3347,6 +3358,11 @@
+ 
+ void cmSystemTools::FindCMakeResources(char const* argv0)
+ {
++#if defined(__AROS__)
++  // The path style of the program is chosen when main() starts, which is
++  // after the static objects were constructed.
++  cmSystemToolsLogicalWorkingDirectory = InitLogicalWorkingDirectory();
++#endif
+   std::string exe = FindOwnExecutable(argv0);
+ #ifdef CMAKE_BOOTSTRAP
+   // The bootstrap cmake knows its resource locations.
+diff -ruN cmake-4.5.2/Source/kwsys/ProcessUNIX.c cmake-4.5.2.aros/Source/kwsys/ProcessUNIX.c
+--- cmake-4.5.2/Source/kwsys/ProcessUNIX.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Source/kwsys/ProcessUNIX.c	2026-12-25 23:03:22.891651039 +0000
+@@ -2456,6 +2456,12 @@
+   _exit(0);
+ }
+ 
++#if defined(__AROS__)
++/* AROS provides vfork() only: the child sets up its descriptors and
++   executes the program.  */
++#  define fork vfork
++#endif
++
+ #if !defined(__VMS)
+ static pid_t kwsysProcessFork(kwsysProcess* cp,
+                               kwsysProcessCreateInformation* si)
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/CMakeLists.txt cmake-4.5.2.aros/Utilities/cmlibuv/CMakeLists.txt
+--- cmake-4.5.2/Utilities/cmlibuv/CMakeLists.txt	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/CMakeLists.txt	2026-12-25 23:46:47.726102998 +0000
+@@ -337,6 +337,34 @@
+     )
+ endif()
+ 
++if(CMAKE_SYSTEM_NAME STREQUAL "AROS")
++  list(APPEND uv_headers
++    include/uv/posix.h
++    )
++  list(APPEND uv_defines
++    _GNU_SOURCE
++    )
++  # There is no dynamic loader, name resolver interface or process
++  # duplication: aros.c and aros-process.c stand in for these files.
++  list(REMOVE_ITEM uv_sources
++    src/unix/dl.c
++    src/unix/getaddrinfo.c
++    src/unix/getnameinfo.c
++    src/unix/process.c
++    src/unix/tcp.c
++    src/unix/udp.c
++    )
++  list(APPEND uv_sources
++    src/unix/aros.c
++    src/unix/aros-process.c
++    src/unix/aros-poll.h
++    src/unix/posix-hrtime.c
++    src/unix/posix-poll.c
++    src/unix/no-fsevents.c
++    src/unix/no-proctitle.c
++    )
++endif()
++
+ include_directories(
+   ${uv_includes}
+   ${KWSYS_HEADER_ROOT}
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/include/uv/unix.h cmake-4.5.2.aros/Utilities/cmlibuv/include/uv/unix.h
+--- cmake-4.5.2/Utilities/cmlibuv/include/uv/unix.h	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/include/uv/unix.h	2026-12-25 22:58:23.231737774 +0000
+@@ -73,7 +73,8 @@
+       defined(__MSYS__)   || \
+       defined(__HAIKU__)  || \
+       defined(__QNX__)    || \
+-      defined(__GNU__)
++      defined(__GNU__)    || \
++      defined(__AROS__)
+ # include "posix.h"
+ #endif
+ 
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/aros.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/aros.c	1970-01-01 00:00:00.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros.c	2026-12-25 23:41:09.353775910 +0000
+@@ -0,0 +1,516 @@
++/* AROS platform support for libuv. */
++
++#include "uv.h"
++#include "internal.h"
++
++#include <errno.h>
++#include <string.h>
++#include <unistd.h>
++#include <sys/select.h>
++#include <pthread.h>
++#include <sys/time.h>
++
++#include <exec/memory.h>
++#include <dos/dos.h>
++#include <proto/exec.h>
++#include <proto/dos.h>
++
++/* The plain call is meant in this file. */
++#undef read
++
++/* Time between two looks at the descriptors while waiting, in
++ * microseconds.
++ */
++#define UV__AROS_POLL_STEP 5000
++
++/* A read from a pipe waits for the writer when the pipe is empty; it can
++ * neither be made to return at once nor be asked how much it holds. Each
++ * pipe the loop wants to read therefore gets a thread that does the
++ * waiting reads and hands the data over.
++ */
++struct uv__aros_pump {
++  pthread_mutex_t lock;
++  pthread_cond_t cond;
++  int fd;
++  int have;      /* bytes of buf that were not taken yet */
++  int off;       /* where they start */
++  int done;      /* the end of the data or an error was seen */
++  int err;       /* errno of that error, 0 at the end of the data */
++  int released;  /* the loop closed the descriptor */
++  int finished;  /* the thread left its loop */
++  char buf[16384];
++};
++
++static unsigned char uv__aros_fd_kind[FD_SETSIZE];
++static struct uv__aros_pump* uv__aros_pumps[FD_SETSIZE];
++
++static void uv__aros_pump_free(struct uv__aros_pump* p) {
++  pthread_mutex_destroy(&p->lock);
++  pthread_cond_destroy(&p->cond);
++  uv__free(p);
++}
++
++static void* uv__aros_pump_main(void* arg) {
++  struct uv__aros_pump* p;
++  int released;
++  ssize_t n;
++
++  p = arg;
++  for (;;) {
++    /* have is 0 here, so the buffer belongs to this thread */
++    n = read(p->fd, p->buf, sizeof(p->buf));
++
++    pthread_mutex_lock(&p->lock);
++    if (n > 0) {
++      p->have = (int) n;
++      p->off = 0;
++      while (p->have > 0 && !p->released)
++        pthread_cond_wait(&p->cond, &p->lock);
++    } else {
++      p->done = 1;
++      p->err = n < 0 ? errno : 0;
++    }
++    if (p->done || p->released)
++      break;
++    pthread_mutex_unlock(&p->lock);
++  }
++
++  p->finished = 1;
++  released = p->released;
++  pthread_mutex_unlock(&p->lock);
++
++  /* A descriptor the loop gave up while the read was waiting is closed
++   * here, where nothing uses it any more.
++   */
++  if (released) {
++    close(p->fd);
++    uv__aros_pump_free(p);
++  }
++
++  return NULL;
++}
++
++static struct uv__aros_pump* uv__aros_pump_start(int fd) {
++  struct uv__aros_pump* p;
++  pthread_attr_t attr;
++  pthread_t thread;
++
++  p = uv__calloc(1, sizeof(*p));
++  if (p == NULL)
++    return NULL;
++
++  p->fd = fd;
++  pthread_mutex_init(&p->lock, NULL);
++  pthread_cond_init(&p->cond, NULL);
++
++  pthread_attr_init(&attr);
++  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
++  if (pthread_create(&thread, &attr, uv__aros_pump_main, p)) {
++    pthread_attr_destroy(&attr);
++    uv__aros_pump_free(p);
++    return NULL;
++  }
++  pthread_attr_destroy(&attr);
++
++  uv__aros_pumps[fd] = p;
++  return p;
++}
++
++void uv__aros_mark_fd(int fd, int kind) {
++  if (fd >= 0 && fd < FD_SETSIZE)
++    uv__aros_fd_kind[fd] = (unsigned char) kind;
++}
++
++/* Called when the loop closes a descriptor. Returns 1 when a read is still
++ * waiting on it: its thread closes the descriptor once that read returns.
++ */
++int uv__aros_release_fd(int fd) {
++  struct uv__aros_pump* p;
++  int finished;
++
++  if (fd < 0 || fd >= FD_SETSIZE)
++    return 0;
++
++  uv__aros_fd_kind[fd] = 0;
++  p = uv__aros_pumps[fd];
++  if (p == NULL)
++    return 0;
++  uv__aros_pumps[fd] = NULL;
++
++  pthread_mutex_lock(&p->lock);
++  finished = p->finished;
++  p->released = 1;
++  pthread_cond_signal(&p->cond);
++  pthread_mutex_unlock(&p->lock);
++
++  if (finished) {
++    uv__aros_pump_free(p);
++    return 0;
++  }
++
++  return 1;
++}
++
++ssize_t uv__aros_read(int fd, void* buf, size_t len) {
++  struct uv__aros_pump* p;
++  ssize_t n;
++
++  p = NULL;
++  if (fd >= 0 && fd < FD_SETSIZE)
++    p = uv__aros_pumps[fd];
++  if (p == NULL)
++    return read(fd, buf, len);
++
++  pthread_mutex_lock(&p->lock);
++  if (p->have > 0) {
++    n = (ssize_t) len < p->have ? (ssize_t) len : p->have;
++    memcpy(buf, p->buf + p->off, n);
++    p->off += (int) n;
++    p->have -= (int) n;
++    if (p->have == 0)
++      pthread_cond_signal(&p->cond);
++  } else if (p->done) {
++    n = 0;
++    if (p->err != 0) {
++      errno = p->err;
++      n = -1;
++    }
++  } else {
++    errno = EAGAIN;
++    n = -1;
++  }
++  pthread_mutex_unlock(&p->lock);
++
++  return n;
++}
++
++static int uv__aros_poll_once(struct pollfd* fds, nfds_t nfds) {
++  struct uv__aros_pump* p;
++  struct timeval tv;
++  fd_set rd;
++  nfds_t i;
++  int count;
++  int fd;
++
++  count = 0;
++  for (i = 0; i < nfds; i++) {
++    fd = fds[i].fd;
++    fds[i].revents = 0;
++    if (fd < 0)
++      continue;
++    if (fd >= FD_SETSIZE) {
++      fds[i].revents = POLLNVAL;
++      count++;
++      continue;
++    }
++
++    if (fds[i].events & POLLOUT)
++      fds[i].revents |= POLLOUT;
++
++    if (fds[i].events & POLLIN) {
++      if (uv__aros_fd_kind[fd] != 0) {
++        p = uv__aros_pumps[fd];
++        if (p == NULL)
++          p = uv__aros_pump_start(fd);
++        if (p == NULL) {
++          /* Without a thread the read itself has to wait. */
++          fds[i].revents |= POLLIN;
++        } else {
++          pthread_mutex_lock(&p->lock);
++          if (p->have > 0 || p->done)
++            fds[i].revents |= POLLIN;
++          pthread_mutex_unlock(&p->lock);
++        }
++      } else {
++        FD_ZERO(&rd);
++        FD_SET(fd, &rd);
++        tv.tv_sec = 0;
++        tv.tv_usec = 0;
++        if (select(fd + 1, &rd, NULL, NULL, &tv) > 0 && FD_ISSET(fd, &rd))
++          fds[i].revents |= POLLIN;
++      }
++    }
++
++    if (fds[i].revents != 0)
++      count++;
++  }
++
++  return count;
++}
++
++int uv__aros_poll(struct pollfd* fds, nfds_t nfds, int timeout) {
++  int64_t left;
++  int count;
++
++  left = (int64_t) timeout * 1000;
++
++  for (;;) {
++    count = uv__aros_poll_once(fds, nfds);
++    if (count != 0 || timeout == 0)
++      return count;
++    if (timeout > 0 && left <= 0)
++      return 0;
++
++    usleep(UV__AROS_POLL_STEP);
++    left -= UV__AROS_POLL_STEP;
++  }
++}
++
++void uv_loadavg(double avg[3]) {
++  avg[0] = 0;
++  avg[1] = 0;
++  avg[2] = 0;
++}
++
++int uv_exepath(char* buffer, size_t* size) {
++  char path[1024];
++  char name[256];
++  char* colon;
++  size_t len;
++
++  if (buffer == NULL || size == NULL || *size == 0)
++    return UV_EINVAL;
++
++  if (!NameFromLock(GetProgramDir(), path, sizeof(path)))
++    return UV_EIO;
++  if (!GetProgramName(name, sizeof(name)))
++    return UV_EIO;
++  if (!AddPart(path, FilePart(name), sizeof(path)))
++    return UV_ENAMETOOLONG;
++
++  /* "Volume:dir/file" is "/Volume/dir/file" to the rest of the program. */
++  colon = strchr(path, ':');
++  if (colon != NULL)
++    *colon = '/';
++
++  len = strlen(path) + 1;
++  if (len >= *size)
++    len = *size - 1;
++  buffer[0] = '/';
++  memcpy(buffer + 1, path, len - 1);
++  buffer[len] = '\0';
++  *size = len;
++
++  return 0;
++}
++
++uint64_t uv_get_free_memory(void) {
++  return AvailMem(MEMF_ANY);
++}
++
++uint64_t uv_get_total_memory(void) {
++  return AvailMem(MEMF_ANY | MEMF_TOTAL);
++}
++
++uint64_t uv_get_constrained_memory(void) {
++  return 0;
++}
++
++uint64_t uv_get_available_memory(void) {
++  return uv_get_free_memory();
++}
++
++int uv_resident_set_memory(size_t* rss) {
++  *rss = 0;
++  return 0;
++}
++
++int uv_uptime(double* uptime) {
++  struct DateStamp ds;
++
++  /* The time since boot is not kept; report the time of day clock. */
++  DateStamp(&ds);
++  *uptime = (double) ds.ds_Days * 86400.0 + ds.ds_Minute * 60.0 +
++            ds.ds_Tick / (double) TICKS_PER_SECOND;
++  return 0;
++}
++
++int uv_cpu_info(uv_cpu_info_t** cpu_infos, int* count) {
++  *cpu_infos = NULL;
++  *count = 0;
++  return UV_ENOSYS;
++}
++
++int uv_interface_addresses(uv_interface_address_t** addresses, int* count) {
++  *addresses = NULL;
++  *count = 0;
++  return UV_ENOSYS;
++}
++
++
++/* Shared objects cannot be loaded. */
++
++int uv_dlopen(const char* filename, uv_lib_t* lib) {
++  lib->handle = NULL;
++  lib->errmsg = NULL;
++  return -1;
++}
++
++void uv_dlclose(uv_lib_t* lib) {
++}
++
++int uv_dlsym(uv_lib_t* lib, const char* name, void** ptr) {
++  *ptr = NULL;
++  return -1;
++}
++
++const char* uv_dlerror(const uv_lib_t* lib) {
++  return "shared objects are not supported";
++}
++
++/* Scattered reads and writes, one buffer at a time. */
++
++ssize_t uv__aros_readv(int fd, const struct iovec* iov, int iovcnt) {
++  ssize_t total;
++  ssize_t n;
++  int i;
++
++  total = 0;
++  for (i = 0; i < iovcnt; i++) {
++    if (iov[i].iov_len == 0)
++      continue;
++    n = uv__aros_read(fd, iov[i].iov_base, iov[i].iov_len);
++    if (n < 0)
++      return total > 0 ? total : n;
++    total += n;
++    if ((size_t) n < iov[i].iov_len)
++      break;
++  }
++
++  return total;
++}
++
++ssize_t uv__aros_writev(int fd, const struct iovec* iov, int iovcnt) {
++  ssize_t total;
++  ssize_t n;
++  int i;
++
++  total = 0;
++  for (i = 0; i < iovcnt; i++) {
++    if (iov[i].iov_len == 0)
++      continue;
++    n = write(fd, iov[i].iov_base, iov[i].iov_len);
++    if (n < 0)
++      return total > 0 ? total : n;
++    total += n;
++    if ((size_t) n < iov[i].iov_len)
++      break;
++  }
++
++  return total;
++}
++
++/* TCP and UDP handles are not provided. */
++
++int uv__tcp_listen(uv_tcp_t* tcp, int backlog, uv_connection_cb cb) {
++  return UV_ENOSYS;
++}
++
++int uv__tcp_nodelay(int fd, int on) {
++  return UV_ENOSYS;
++}
++
++int uv__tcp_keepalive(int fd,
++                      int on,
++                      unsigned int idle,
++                      unsigned int intvl,
++                      unsigned int cnt) {
++  return UV_ENOSYS;
++}
++
++int uv__tcp_bind(uv_tcp_t* tcp,
++                 const struct sockaddr* addr,
++                 unsigned int addrlen,
++                 unsigned int flags) {
++  return UV_ENOSYS;
++}
++
++int uv__tcp_connect(uv_connect_t* req,
++                    uv_tcp_t* handle,
++                    const struct sockaddr* addr,
++                    unsigned int addrlen,
++                    uv_connect_cb cb) {
++  return UV_ENOSYS;
++}
++
++void uv__tcp_close(uv_tcp_t* handle) {
++  uv__stream_close((uv_stream_t*) handle);
++}
++
++int uv__udp_init_ex(uv_loop_t* loop,
++                    uv_udp_t* handle,
++                    unsigned flags,
++                    int domain) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_bind(uv_udp_t* handle,
++                 const struct sockaddr* addr,
++                 unsigned int addrlen,
++                 unsigned int flags) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_connect(uv_udp_t* handle,
++                    const struct sockaddr* addr,
++                    unsigned int addrlen) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_disconnect(uv_udp_t* handle) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_send(uv_udp_send_t* req,
++                 uv_udp_t* handle,
++                 const uv_buf_t bufs[],
++                 unsigned int nbufs,
++                 const struct sockaddr* addr,
++                 unsigned int addrlen,
++                 uv_udp_send_cb send_cb) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_try_send(uv_udp_t* handle,
++                     const uv_buf_t bufs[],
++                     unsigned int nbufs,
++                     const struct sockaddr* addr,
++                     unsigned int addrlen) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_try_send2(uv_udp_t* handle,
++                      unsigned int count,
++                      uv_buf_t* bufs[],
++                      unsigned int nbufs[],
++                      struct sockaddr* addrs[]) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_recv_start(uv_udp_t* handle, uv_alloc_cb alloccb,
++                       uv_udp_recv_cb recv_cb) {
++  return UV_ENOSYS;
++}
++
++int uv__udp_recv_stop(uv_udp_t* handle) {
++  return UV_ENOSYS;
++}
++
++int uv_udp_open(uv_udp_t* handle, uv_os_sock_t sock) {
++  return UV_ENOSYS;
++}
++
++int uv_udp_getpeername(const uv_udp_t* handle,
++                       struct sockaddr* name,
++                       int* namelen) {
++  return UV_ENOSYS;
++}
++
++void uv__udp_io(uv_loop_t* loop, uv__io_t* w, unsigned int events) {
++}
++
++void uv__udp_close(uv_udp_t* handle) {
++}
++
++void uv__udp_finish_close(uv_udp_t* handle) {
++}
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/aros-poll.h cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros-poll.h
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/aros-poll.h	1970-01-01 00:00:00.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros-poll.h	2026-12-25 23:40:57.074215774 +0000
+@@ -0,0 +1,33 @@
++/* poll() for AROS, which provides select() only. */
++
++#ifndef UV_AROS_POLL_H
++#define UV_AROS_POLL_H
++
++#define POLLIN   0x0001
++#define POLLPRI  0x0002
++#define POLLOUT  0x0004
++#define POLLERR  0x0008
++#define POLLHUP  0x0010
++#define POLLNVAL 0x0020
++
++struct pollfd {
++  int fd;
++  short events;
++  short revents;
++};
++
++typedef unsigned int nfds_t;
++
++int uv__aros_poll(struct pollfd* fds, nfds_t nfds, int timeout);
++
++/* A descriptor that is known to be a pipe: one made by the library for its
++ * own use, or one that is read as a stream.
++ */
++#define UV__AROS_FD_PIPE   1
++#define UV__AROS_FD_STREAM 2
++
++void uv__aros_mark_fd(int fd, int kind);
++int uv__aros_release_fd(int fd);
++#define poll(fds, nfds, timeout) uv__aros_poll(fds, nfds, timeout)
++
++#endif /* UV_AROS_POLL_H */
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/aros-process.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros-process.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/aros-process.c	1970-01-01 00:00:00.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros-process.c	2026-12-25 23:40:57.075262774 +0000
+@@ -0,0 +1,478 @@
++/* Copyright Joyent, Inc. and other Node contributors. All rights reserved.
++ *
++ * Permission is hereby granted, free of charge, to any person obtaining a copy
++ * of this software and associated documentation files (the "Software"), to
++ * deal in the Software without restriction, including without limitation the
++ * rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
++ * sell copies of the Software, and to permit persons to whom the Software is
++ * furnished to do so, subject to the following conditions:
++ *
++ * The above copyright notice and this permission notice shall be included in
++ * all copies or substantial portions of the Software.
++ *
++ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
++ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
++ * IN THE SOFTWARE.
++ */
++
++/* Child processes on AROS. A process cannot be duplicated: the child made
++ * by vfork() arranges its descriptors and executes the program. No signal
++ * announces the end of a child, so a timer of the loop looks for it.
++ */
++
++#include "uv.h"
++#include "internal.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <assert.h>
++#include <errno.h>
++#include <signal.h>
++#include <string.h>
++
++#include <sys/types.h>
++#include <sys/wait.h>
++#include <unistd.h>
++#include <fcntl.h>
++
++/* Interval between two looks at the children, in milliseconds. */
++#define UV__AROS_CHILD_POLL 20
++
++extern char **environ;
++
++
++int uv__process_init(uv_loop_t* loop) {
++  memset(&loop->child_watcher, 0, sizeof(loop->child_watcher));
++  return 0;
++}
++
++
++void uv__wait_children(uv_loop_t* loop) {
++  uv_process_t* process;
++  int exit_status;
++  int term_signal;
++  int status;
++  int options;
++  pid_t pid;
++  struct uv__queue pending;
++  struct uv__queue* q;
++  struct uv__queue* h;
++
++  uv__queue_init(&pending);
++
++  h = &loop->process_handles;
++  q = uv__queue_head(h);
++  while (q != h) {
++    process = uv__queue_data(q, uv_process_t, queue);
++    q = uv__queue_next(q);
++
++    options = WNOHANG;
++
++    do
++      pid = waitpid(process->pid, &status, options);
++    while (pid == -1 && errno == EINTR);
++
++    if (pid == 0) /* Not yet exited */
++      continue;
++
++    if (pid == -1) {
++      if (errno != ECHILD)
++        abort();
++      /* The child died, and we missed it. This probably means someone else
++       * stole the waitpid from us. Handle this by not handling it at all. */
++      continue;
++    }
++
++    assert(pid == process->pid);
++    process->flags |= UV_HANDLE_ESRCH; /* pid is no longer valid (or unique) */
++    process->status = status;
++    uv__queue_remove(&process->queue);
++    uv__queue_insert_tail(&pending, &process->queue);
++  }
++
++  h = &pending;
++  q = uv__queue_head(h);
++  while (q != h) {
++    process = uv__queue_data(q, uv_process_t, queue);
++    q = uv__queue_next(q);
++
++    uv__queue_remove(&process->queue);
++    uv__queue_init(&process->queue);
++    uv__handle_stop(process);
++
++    if (process->exit_cb == NULL)
++      continue;
++
++    exit_status = 0;
++    if (WIFEXITED(process->status))
++      exit_status = WEXITSTATUS(process->status);
++
++    term_signal = 0;
++    if (WIFSIGNALED(process->status))
++      term_signal = WTERMSIG(process->status);
++
++    process->exit_cb(process, exit_status, term_signal);
++  }
++  assert(uv__queue_empty(&pending));
++}
++
++
++static void uv__aros_children_closed(uv_handle_t* handle) {
++  uv__free(handle);
++}
++
++
++static void uv__aros_children_cb(uv_timer_t* timer) {
++  uv_loop_t* loop;
++
++  loop = timer->loop;
++  uv__wait_children(loop);
++
++  if (uv__queue_empty(&loop->process_handles) &&
++      loop->child_watcher.data == timer) {
++    loop->child_watcher.data = NULL;
++    uv_timer_stop(timer);
++    uv_close((uv_handle_t*) timer, uv__aros_children_closed);
++  }
++}
++
++
++static void uv__aros_watch_children(uv_loop_t* loop) {
++  uv_timer_t* timer;
++
++  if (loop->child_watcher.data != NULL)
++    return;
++
++  timer = uv__malloc(sizeof(*timer));
++  if (timer == NULL)
++    return;
++
++  uv_timer_init(loop, timer);
++  timer->flags |= UV_HANDLE_INTERNAL;
++  uv_timer_start(timer, uv__aros_children_cb, UV__AROS_CHILD_POLL,
++                 UV__AROS_CHILD_POLL);
++  loop->child_watcher.data = timer;
++}
++
++
++/* fds[0] is the end the parent keeps, fds[1] the end the child uses. */
++static int uv__process_init_stdio(uv_stdio_container_t* container, int fds[2]) {
++  int mask;
++  int fd;
++  int p[2];
++
++  mask = UV_IGNORE | UV_CREATE_PIPE | UV_INHERIT_FD | UV_INHERIT_STREAM;
++
++  switch (container->flags & mask) {
++  case UV_IGNORE:
++    return 0;
++
++  case UV_CREATE_PIPE:
++    assert(container->data.stream != NULL);
++    if (container->data.stream->type != UV_NAMED_PIPE)
++      return UV_EINVAL;
++
++    /* A pipe carries data one way only. */
++    if ((container->flags & UV_READABLE_PIPE) &&
++        (container->flags & UV_WRITABLE_PIPE))
++      return UV_ENOTSUP;
++
++    if (pipe(p))
++      return UV__ERR(errno);
++
++    if (container->flags & UV_READABLE_PIPE) {
++      /* The child reads. */
++      fds[0] = p[1];
++      fds[1] = p[0];
++    } else {
++      fds[0] = p[0];
++      fds[1] = p[1];
++    }
++    return 0;
++
++  case UV_INHERIT_FD:
++  case UV_INHERIT_STREAM:
++    if (container->flags & UV_INHERIT_FD)
++      fd = container->data.fd;
++    else
++      fd = uv__stream_fd(container->data.stream);
++
++    if (fd == -1)
++      return UV_EINVAL;
++
++    fds[1] = fd;
++    return 0;
++
++  default:
++    assert(0 && "Unexpected flags");
++    return UV_EINVAL;
++  }
++}
++
++
++
++static int uv__process_open_stream(uv_stdio_container_t* container,
++                                   int pipefds[2]) {
++  int flags;
++  int err;
++
++  if (!(container->flags & UV_CREATE_PIPE) || pipefds[0] < 0)
++    return 0;
++
++  err = uv__close(pipefds[1]);
++  if (err != 0)
++    abort();
++
++  pipefds[1] = -1;
++  uv__nonblock(pipefds[0], 1);
++
++  flags = 0;
++  if (container->flags & UV_WRITABLE_PIPE)
++    flags |= UV_HANDLE_READABLE;
++  if (container->flags & UV_READABLE_PIPE)
++    flags |= UV_HANDLE_WRITABLE;
++
++  return uv__stream_open(container->data.stream, pipefds[0], flags);
++}
++
++
++static void uv__process_close_stream(uv_stdio_container_t* container) {
++  if (!(container->flags & UV_CREATE_PIPE)) return;
++  uv__stream_close(container->data.stream);
++}
++
++
++
++/* Runs in the child made by vfork(). Only descriptor changes, chdir() and
++ * the exec call are made here; a failure leaves through _exit().
++ */
++static void uv__aros_child_init(const uv_process_options_t* options,
++                                int stdio_count,
++                                int (*pipes)[2]) {
++  int use_fd;
++  int fd;
++
++  /* Move the descriptors out of the range that is about to be assigned. */
++  for (fd = 0; fd < stdio_count; fd++) {
++    use_fd = pipes[fd][1];
++    if (use_fd < 0 || use_fd >= fd)
++      continue;
++    pipes[fd][1] = fcntl(use_fd, F_DUPFD, stdio_count);
++    if (pipes[fd][1] == -1)
++      _exit(127);
++  }
++
++  for (fd = 0; fd < stdio_count; fd++) {
++    use_fd = pipes[fd][1];
++
++    if (use_fd < 0) {
++      if (fd >= 3)
++        continue;
++      close(fd);
++      use_fd = open("/dev/null", fd == 0 ? O_RDONLY : O_RDWR);
++      if (use_fd < 0)
++        _exit(127);
++      if (use_fd != fd) {
++        if (dup2(use_fd, fd) == -1)
++          _exit(127);
++        close(use_fd);
++      }
++      continue;
++    }
++
++    if (fd != use_fd && dup2(use_fd, fd) == -1)
++      _exit(127);
++  }
++
++  /* The ends that belong to the parent must not stay open in the program. */
++  for (fd = 0; fd < stdio_count; fd++)
++    if (pipes[fd][0] >= stdio_count)
++      close(pipes[fd][0]);
++
++  if (options->cwd != NULL && chdir(options->cwd))
++    _exit(127);
++
++  if (options->env != NULL)
++    environ = options->env;
++
++  execvp(options->file, options->args);
++  _exit(127);
++}
++
++
++static int uv__spawn_and_init_child(uv_loop_t* loop,
++                                    const uv_process_options_t* options,
++                                    int stdio_count,
++                                    int (*pipes)[2],
++                                    pid_t* pid) {
++  char** saved_environ;
++  int child_pipes_storage[8][2];
++  int (*child_pipes)[2];
++  int err;
++  int i;
++
++  /* The child shares this memory, so it works on a copy of the table. */
++  child_pipes = child_pipes_storage;
++  if (stdio_count > (int) ARRAY_SIZE(child_pipes_storage))
++    child_pipes = uv__malloc(stdio_count * sizeof(*child_pipes));
++  if (child_pipes == NULL)
++    return UV_ENOMEM;
++  for (i = 0; i < stdio_count; i++) {
++    child_pipes[i][0] = pipes[i][0];
++    child_pipes[i][1] = pipes[i][1];
++  }
++
++  saved_environ = environ;
++  err = 0;
++
++  *pid = vfork();
++  if (*pid == 0)
++    uv__aros_child_init(options, stdio_count, child_pipes);
++
++  environ = saved_environ;
++  if (*pid == -1)
++    err = UV__ERR(errno);
++
++  if (child_pipes != child_pipes_storage)
++    uv__free(child_pipes);
++
++  return err;
++}
++
++
++
++int uv_spawn(uv_loop_t* loop,
++             uv_process_t* process,
++             const uv_process_options_t* options) {
++  int pipes_storage[8][2];
++  int (*pipes)[2];
++  int stdio_count;
++  pid_t pid;
++  int err;
++  int exec_errorno;
++  int i;
++
++  if (options->cpumask != NULL)
++    return UV_ENOTSUP;
++
++  assert(options->file != NULL);
++  assert(!(options->flags & ~(UV_PROCESS_DETACHED |
++                              UV_PROCESS_SETGID |
++                              UV_PROCESS_SETUID |
++                              UV_PROCESS_WINDOWS_FILE_PATH_EXACT_NAME |
++                              UV_PROCESS_WINDOWS_HIDE |
++                              UV_PROCESS_WINDOWS_HIDE_CONSOLE |
++                              UV_PROCESS_WINDOWS_HIDE_GUI |
++                              UV_PROCESS_WINDOWS_VERBATIM_ARGUMENTS |
++                              UV_PROCESS_WINDOWS_USE_PARENT_ERROR_MODE)));
++
++  uv__handle_init(loop, (uv_handle_t*)process, UV_PROCESS);
++  uv__queue_init(&process->queue);
++  process->status = 0;
++  process->pid = 0;
++
++  stdio_count = options->stdio_count;
++  if (stdio_count < 3)
++    stdio_count = 3;
++
++  err = UV_ENOMEM;
++  pipes = pipes_storage;
++  if (stdio_count > (int) ARRAY_SIZE(pipes_storage))
++    pipes = uv__malloc(stdio_count * sizeof(*pipes));
++
++  if (pipes == NULL)
++    goto error;
++
++  for (i = 0; i < stdio_count; i++) {
++    pipes[i][0] = -1;
++    pipes[i][1] = -1;
++  }
++
++  for (i = 0; i < options->stdio_count; i++) {
++    err = uv__process_init_stdio(options->stdio + i, pipes[i]);
++    if (err)
++      goto error;
++  }
++
++
++  /* Spawn the child */
++  exec_errorno = uv__spawn_and_init_child(loop, options, stdio_count, pipes, &pid);
++
++
++  /* Activate this handle if exec() happened successfully, even if we later
++   * fail to open a stdio handle. This ensures we can eventually reap the child
++   * with waitpid. */
++  if (exec_errorno == 0) {
++
++    process->pid = pid;
++    process->exit_cb = options->exit_cb;
++    uv__queue_insert_tail(&loop->process_handles, &process->queue);
++    uv__handle_start(process);
++    uv__aros_watch_children(loop);
++  }
++
++  for (i = 0; i < options->stdio_count; i++) {
++    err = uv__process_open_stream(options->stdio + i, pipes[i]);
++    if (err == 0)
++      continue;
++
++    while (i--)
++      uv__process_close_stream(options->stdio + i);
++
++    goto error;
++  }
++
++  if (pipes != pipes_storage)
++    uv__free(pipes);
++
++  return exec_errorno;
++
++error:
++  uv__queue_remove(&process->handle_queue);
++  if (pipes != NULL) {
++    for (i = 0; i < stdio_count; i++) {
++      if (i < options->stdio_count)
++        if (options->stdio[i].flags & (UV_INHERIT_FD | UV_INHERIT_STREAM))
++          continue;
++      if (pipes[i][0] != -1)
++        uv__close_nocheckstdio(pipes[i][0]);
++      if (pipes[i][1] != -1)
++        uv__close_nocheckstdio(pipes[i][1]);
++    }
++
++    if (pipes != pipes_storage)
++      uv__free(pipes);
++  }
++
++  return err;
++}
++
++
++
++
++int uv_process_kill(uv_process_t* process, int signum) {
++  if (process->flags & UV_HANDLE_ESRCH)
++    return UV_ESRCH;
++  return uv_kill(process->pid, signum);
++}
++
++
++int uv_kill(int pid, int signum) {
++  if (kill(pid, signum)) {
++    return UV__ERR(errno);
++  } else
++    return 0;
++}
++
++
++void uv__process_close(uv_process_t* handle) {
++  /* Warning: if UV_HANDLE_ESRCH is not set, the caller is creating a zombie
++   * that we cannot reap. We assume here that it is intentional, and that the
++   * user will be wise and cleanup later. */
++  uv__queue_remove(&handle->queue);
++  uv__handle_stop(handle);
++}
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/core.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/core.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/core.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/core.c	2026-12-25 23:40:57.075780074 +0000
+@@ -633,6 +633,12 @@
+ 
+   assert(fd > -1);  /* Catch uninitialized io_watcher.fd bugs. */
+ 
++#if defined(__AROS__)
++  /* A read that is still waiting on the descriptor closes it later. */
++  if (uv__aros_release_fd(fd))
++    return 0;
++#endif
++
+   saved_errno = errno;
+   rc = uv__close_nocancel(fd);
+   if (rc == -1) {
+@@ -674,6 +680,13 @@
+   int flags;
+   int r;
+ 
++#if defined(__AROS__)
++  /* A descriptor always blocks; only check that it is open. */
++  if (fcntl(fd, F_GETFL) == -1)
++    return UV__ERR(errno);
++  return 0;
++#endif
++
+   do
+     r = fcntl(fd, F_GETFL);
+   while (r == -1 && errno == EINTR);
+@@ -1701,7 +1714,7 @@
+ }
+ 
+ int uv_os_getpriority(uv_pid_t pid, int* priority) {
+-#if defined(__QNX__)
++#if defined(__QNX__) || defined(__AROS__)
+   /* QNX priority is not process-based */
+   return UV_ENOSYS;
+ #else
+@@ -1723,7 +1736,7 @@
+ 
+ 
+ int uv_os_setpriority(uv_pid_t pid, int priority) {
+-#if defined(__QNX__)
++#if defined(__QNX__) || defined(__AROS__)
+   /* QNX priority is not process-based */
+   return UV_ENOSYS;
+ #else
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/fs.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/fs.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/fs.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/fs.c	2026-12-25 23:11:16.432411359 +0000
+@@ -30,7 +30,9 @@
+ #include "internal.h"
+ 
+ #include <errno.h>
++#if !defined(__AROS__)
+ #include <dlfcn.h>
++#endif
+ #include <stdatomic.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -44,7 +46,9 @@
+ #include <sys/uio.h>
+ #include <unistd.h>
+ #include <fcntl.h>
++#if !defined(__AROS__)
+ #include <poll.h>
++#endif
+ 
+ #if defined(__linux__)
+ # include <sys/sendfile.h>
+@@ -77,7 +81,8 @@
+       defined(__MVS__)    || \
+       defined(__NetBSD__) || \
+       defined(__HAIKU__)  || \
+-      defined(__QNX__)
++      defined(__QNX__)    || \
++      defined(__AROS__)
+ # include <sys/statvfs.h>
+ #else
+ # include <sys/statfs.h>
+@@ -87,6 +92,17 @@
+ extern char *mkdtemp(char *template); /* See issue #740 on AIX < 7 */
+ #endif
+ 
++#if defined(__AROS__)
++/* Positioned write and the ownership of a link are not available. */
++static ssize_t uv__aros_pwrite(int fd, const void* buf, size_t n, off_t off) {
++  if (lseek(fd, off, SEEK_SET) == (off_t) -1)
++    return -1;
++  return write(fd, buf, n);
++}
++# define pwrite uv__aros_pwrite
++# define lchown chown
++#endif
++
+ #define INIT(subtype)                                                         \
+   do {                                                                        \
+     if (req == NULL)                                                          \
+@@ -286,6 +302,12 @@
+   uv_once(&once, uv__mkdtemp_initonce);
+   return uv__mkdtemp_f(template);
+ }
++#elif defined(__AROS__)
++static char* uv__mkdtemp(char *template) {
++  if (!mktemp(template) || mkdir(template, 0700))
++    return NULL;
++  return template;
++}
+ #else
+ #define uv__mkdtemp mkdtemp
+ #endif
+@@ -724,7 +746,8 @@
+     defined(__MVS__)    || \
+     defined(__NetBSD__) || \
+     defined(__HAIKU__)  || \
+-    defined(__QNX__)
++    defined(__QNX__)    || \
++    defined(__AROS__)
+   struct statvfs buf;
+ 
+   if (0 != statvfs(req->path, &buf))
+@@ -746,7 +769,8 @@
+     defined(__OpenBSD__)  || \
+     defined(__NetBSD__)   || \
+     defined(__HAIKU__)    || \
+-    defined(__QNX__)
++    defined(__QNX__)      || \
++    defined(__AROS__)
+   stat_fs->f_type = 0;  /* f_type is not supported. */
+ #else
+   stat_fs->f_type = buf.f_type;
+@@ -1384,6 +1408,9 @@
+ 
+ #if defined(__APPLE__) && MAC_OS_X_VERSION_MIN_REQUIRED < 101300
+   (void) futimes(dstfd, times);
++#elif defined(__AROS__)
++  /* The times of an open file cannot be set. */
++  (void) times;
+ #else
+   (void) futimens(dstfd, times);
+ #endif
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/internal.h cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/internal.h
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/internal.h	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/internal.h	2026-12-25 23:41:09.353661810 +0000
+@@ -71,6 +71,8 @@
+ # define reqevents events
+ # define rtnevents revents
+ # include <sys/poll.h>
++#elif defined(__AROS__)
++# include "aros-poll.h"
+ #else
+ # include <poll.h>
+ #endif /* _AIX */
+@@ -99,6 +101,32 @@
+ # define UV__PATH_MAX 8192
+ #endif
+ 
++#if defined(__AROS__)
++# include <errno.h>
++# ifndef CMSG_SPACE
++#  define CMSG_SPACE(len) (_ALIGN(sizeof(struct cmsghdr)) + _ALIGN(len))
++# endif
++# ifndef CMSG_LEN
++#  define CMSG_LEN(len) (_ALIGN(sizeof(struct cmsghdr)) + (len))
++# endif
++# define getpagesize() (4096)
++/* Scattered I/O is done one buffer at a time. */
++# include <sys/uio.h>
++ssize_t uv__aros_readv(int fd, const struct iovec* iov, int iovcnt);
++ssize_t uv__aros_writev(int fd, const struct iovec* iov, int iovcnt);
++# define readv uv__aros_readv
++# define writev uv__aros_writev
++/* Reads of a pipe the loop watches are served by its reader thread. */
++# include <unistd.h>
++ssize_t uv__aros_read(int fd, void* buf, size_t len);
++# define read(fd, buf, len) uv__aros_read(fd, buf, len)
++/* A terminal has no name that can be opened again. */
++# define ttyname_r(fd, buf, len) (ENOTTY)
++/* A process is never duplicated on AROS, so there is nothing to register. */
++# undef pthread_atfork
++# define pthread_atfork(prepare, parent, child) (0)
++#endif
++
+ #if defined(CMAKE_BOOTSTRAP)
+ # undef pthread_atfork
+ # define pthread_atfork(prepare, parent, child) \
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/pipe.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/pipe.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/pipe.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/pipe.c	2026-12-25 23:37:30.328999882 +0000
+@@ -359,6 +359,19 @@
+ }
+ 
+ 
++#if defined(__AROS__)
++/* The socket calls are macros, so they are wrapped to get an address. */
++static int uv__aros_getsockname(int fd, struct sockaddr* addr,
++                                socklen_t* len) {
++  return getsockname(fd, addr, len);
++}
++
++static int uv__aros_getpeername(int fd, struct sockaddr* addr,
++                                socklen_t* len) {
++  return getpeername(fd, addr, len);
++}
++#endif
++
+ static int uv__pipe_getsockpeername(const uv_pipe_t* handle,
+                                     uv__peersockfunc func,
+                                     char* buffer,
+@@ -417,12 +430,20 @@
+ 
+ 
+ int uv_pipe_getsockname(const uv_pipe_t* handle, char* buffer, size_t* size) {
++#if defined(__AROS__)
++  return uv__pipe_getsockpeername(handle, uv__aros_getsockname, buffer, size);
++#else
+   return uv__pipe_getsockpeername(handle, getsockname, buffer, size);
++#endif
+ }
+ 
+ 
+ int uv_pipe_getpeername(const uv_pipe_t* handle, char* buffer, size_t* size) {
++#if defined(__AROS__)
++  return uv__pipe_getsockpeername(handle, uv__aros_getpeername, buffer, size);
++#else
+   return uv__pipe_getsockpeername(handle, getpeername, buffer, size);
++#endif
+ }
+ 
+ 
+@@ -549,6 +570,10 @@
+     if ((err = uv__nonblock(temp[1], 1)))
+       goto fail;
+ 
++#if defined(__AROS__)
++  uv__aros_mark_fd(temp[0], UV__AROS_FD_PIPE);
++  uv__aros_mark_fd(temp[1], UV__AROS_FD_PIPE);
++#endif
+   fds[0] = temp[0];
+   fds[1] = temp[1];
+   return 0;
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/stream.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/stream.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/stream.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/stream.c	2026-12-25 23:37:07.123241504 +0000
+@@ -410,6 +410,11 @@
+   assert(fd >= 0);
+   stream->flags |= flags;
+ 
++#if defined(__AROS__)
++  if (stream->type == UV_NAMED_PIPE)
++    uv__aros_mark_fd(fd, UV__AROS_FD_STREAM);
++#endif
++
+   if (stream->type == UV_TCP) {
+     if ((stream->flags & UV_HANDLE_TCP_NODELAY) && uv__tcp_nodelay(fd, 1))
+       return UV__ERR(errno);
+@@ -1043,6 +1048,10 @@
+    * we can read it. XXX Need to rearm fd if we switch to edge-triggered I/O.
+    */
+   count = 32;
++#if defined(__AROS__)
++  /* A second read would wait for the writer once the pipe is drained. */
++  count = 1;
++#endif
+ 
+   is_ipc = stream->type == UV_NAMED_PIPE && ((uv_pipe_t*) stream)->ipc;
+ 
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/tty.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/tty.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/unix/tty.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/tty.c	2026-12-25 23:10:33.349220933 +0000
+@@ -30,7 +30,7 @@
+ #include <errno.h>
+ #include <sys/ioctl.h>
+ 
+-#if defined(__MVS__) && !defined(IMAXBEL)
++#if (defined(__MVS__) || defined(__AROS__)) && !defined(IMAXBEL)
+ #define IMAXBEL 0
+ #endif
+ 
+@@ -127,6 +127,9 @@
+     abort();
+ 
+   result = (pts == major(sb.st_rdev));
++#elif defined(__AROS__)
++  /* There are no pseudo terminals. */
++  result = 0;
+ #else
+   /* Fallback to ptsname
+    */
+@@ -243,7 +246,7 @@
+ static void uv__tty_make_raw(struct termios* tio) {
+   assert(tio != NULL);
+ 
+-#if defined __sun || defined __MVS__ || defined __hpux
++#if defined __sun || defined __MVS__ || defined __hpux || defined __AROS__
+   /*
+    * This implementation of cfmakeraw for Solaris and derivatives is taken from
+    * http://www.perkin.org.uk/posts/solaris-portability-cfmakeraw.html.
+diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/uv-common.c cmake-4.5.2.aros/Utilities/cmlibuv/src/uv-common.c
+--- cmake-4.5.2/Utilities/cmlibuv/src/uv-common.c	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/uv-common.c	2026-12-25 23:09:05.479909000 +0000
+@@ -292,7 +292,7 @@
+ 
+     zone_index++; /* skip '%' */
+     /* NOTE: unknown interface (id=0) is silently ignored */
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__AROS__)
+     addr->sin6_scope_id = atoi(zone_index);
+ #else
+     addr->sin6_scope_id = if_nametoindex(zone_index);
