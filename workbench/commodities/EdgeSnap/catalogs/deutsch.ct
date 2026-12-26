@@ -1,0 +1,297 @@
+## version $VER: edgesnap.catalog 0.63 (23.12.2026)
+## language deutsch
+## codeset 4
+; EdgeSnap in deutsch. Below each name the translation, then the
+; English as a comment. An empty line is a text still to translate:
+; it shows in English until then.
+MSG_PROJECT
+Projekt
+; Project
+MSG_ABOUT
+Über...
+; About...
+MSG_QUIT
+Beenden
+; Quit
+MSG_LEFT
+Links
+; Left
+MSG_RIGHT
+Rechts
+; Right
+MSG_TOP_LEFT
+Oben links
+; Top left
+MSG_TOP_RIGHT
+Oben rechts
+; Top right
+MSG_BOTTOM_LEFT
+Unten links
+; Bottom left
+MSG_BOTTOM_RIGHT
+Unten rechts
+; Bottom right
+MSG_MAXIMIZE
+Maximieren
+; Maximize
+MSG_NOT_SHOWN_NOW_WINDOWS_ARE
+Derzeit nicht sichtbar: Fenster werden mit Inhalt\nverschoben und Compositing ist aus.
+; Not shown now: windows are dragged with\ntheir contents and compositing is off.
+MSG_WINDOWS_CAN_MOVE_OFF_SCREEN
+Fenster dürfen den Bildschirm verlassen
+; Windows can move off-screen
+MSG_SAVE
+_Speichern
+; _Save
+MSG_USE
+_Benutzen
+; _Use
+MSG_CANCEL
+_Abbrechen
+; _Cancel
+MSG_EDGESNAP_PREFERENCES
+EdgeSnap-Einstellungen
+; EdgeSnap Preferences
+MSG_OK
+OK
+; OK
+MSG_THE_HOTKEY_FOR_S_S
+Das Tastenkürzel für %s:\n%s\n\nist schon %s. Wähle eine andere Taste oder lass es leer.
+; The hotkey for %s:\n%s\n\nMatches %s. Choose another key or leave it empty.
+MSG_INVALID_HOTKEY_FOR_S_S
+Ungültiges Tastenkürzel für %s:\n%s\n\nSchreib es so, wie Exchange es schreibt, oder lass es leer.
+; Invalid hotkey for %s:\n%s\n\nUse an input description as Exchange writes it, or leave it empty.
+MSG_WINDOWS_CAN_MOVE_OFF_SCREEN_2
+\"Fenster dürfen den Bildschirm verlassen\" ließ sich nicht speichern:\ndie GUI-Einstellungsdatei des Systems hat es abgelehnt.
+; \"Windows can move off-screen\" could not be written:\nthe system's GUI preferences file refused it.
+MSG_ABOUT_EDGESNAP_PREFERENCES
+Über die EdgeSnap-Einstellungen
+; About EdgeSnap Preferences
+MSG_THE_PREFERENCES_COULD_NOT_BE
+Die Einstellungen ließen sich nicht speichern.
+; The preferences could not be written.
+MSG_THE_SYSTEMS_OWN_SETTING_THE
+Die Einstellung des Systems, dieselbe wie in IControl.\nOhne sie bleibt ein gezogenes Fenster am Bildschirmrand stehen\nund hält den Mauszeiger mit fest.
+; The system's own setting, the same one IControl has.\nWithout it a dragged window stops at the edge of the screen,\nand holds the pointer back with it.
+MSG_OK_2
+_OK
+; _OK
+MSG_C_WINDOWS_CAN_MOVE_OFF
+\ec\"Fenster dürfen den Bildschirm verlassen\" ließ sich nicht speichern:\ndie Einstellungsdatei des Systems hat es abgelehnt.
+; \ec\"Windows can move off-screen\" could not be written:\nthe system's preferences file refused it.
+MSG_WINDOW_SNAPPING_PREFERENCES
+Einstellungen zum Andocken von Fenstern
+; Window snapping preferences
+MSG_MIT_LICENCE
+MIT-Lizenz
+; MIT licence
+MSG_EDGESNAP_COULD_NOT_INITIALISE_ITS
+EdgeSnap konnte seinen Andock-Kern nicht starten.
+; EdgeSnap could not initialise its snapping core.
+MSG_EDGESNAP_LIBRARY_COULD_NOT_BE
+edgesnap.library ließ sich nicht öffnen.\n\nSie gehört nach LIBS:. Wenn EdgeSnap installiert ist und das trotzdem passiert, wurde die Installation nicht abgeschlossen.
+; edgesnap.library could not be opened.\n\nIt belongs in LIBS:. If EdgeSnap was installed and this still happens, the installation did not finish.
+MSG_EDGESNAP_LIBRARY_IS_OLDER_THAN
+edgesnap.library ist älter, als dieses EdgeSnap sie braucht.\n\nInstalliere das Paket erneut: die Library in LIBS: muss zusammen mit dem Commodity ersetzt werden.
+; edgesnap.library is older than this EdgeSnap needs.\n\nInstall the package again: the library in LIBS: must be replaced along with the commodity.
+MSG_EDGESNAP_LIBRARY_IS_THERE_BUT
+edgesnap.library ist vorhanden, hat aber kein Main-Interface.\n\nSie ist wohl älter, als dieses EdgeSnap sie braucht: installiere das Paket erneut.
+; edgesnap.library is there but has no main interface.\n\nIt is probably an older version than this EdgeSnap needs: install the package again.
+MSG_EDGESNAP_COULD_NOT_REGISTER_ITSELF
+EdgeSnap konnte sich nicht bei Commodities anmelden.\n\nEs startet nicht. Es braucht Exchange und commodities.library.
+; EdgeSnap could not register itself with Commodities.\n\nIt will not run. Exchange and commodities.library are what it needs.
+MSG_SNAPPING
+Andocken
+; Snapping
+MSG_ZONES
+Zonen
+; Zones
+MSG_WHICH_CORNERS_AND_EDGES_REACT
+Aktive Ecken und Ränder
+; Which corners and edges react
+MSG_WHICH_SCREEN_EDGES_AND_CORNERS
+Welche Bildschirmränder und -ecken ein Fenster andocken.
+; Which screen edges and corners snap a window.
+MSG_HOLD_TO_IGNORE_ZONES
+Halten, um Zonen zu ignorieren
+; Hold to ignore zones
+MSG_QUALIFIER_THAT_LETS_A_WINDOW
+Die Umschalttaste, mit der ein Fenster über die Zonen hinaus gezogen werden kann.
+; Qualifier that lets a window be dragged past the zones.
+MSG_OLD_SIZE_WHEN_DRAGGED_AWAY
+Alte Größe beim Wegziehen
+; Old size when dragged away
+MSG_A_SNAPPED_WINDOW_DRAGGED_BY
+Ein angedocktes Fenster, das an der Titelleiste gezogen und abseits der Ränder losgelassen wird, bekommt unter dem Mauszeiger die Größe von vor dem Andocken zurück. Mit gehaltener Umgehungstaste behält es die angedockte Größe.
+; A snapped window dragged by its title bar and let go away from the edges gets back the size it had before it was snapped, under the pointer. With the bypass key held it keeps the snapped size.
+MSG_SENSITIVITY
+Empfindlichkeit
+; Sensitivity
+MSG_EDGE_DISTANCE
+Abstand zum Rand
+; Edge distance
+MSG_HOW_CLOSE_TO_AN_EDGE
+Wie nah der Mauszeiger einem Rand kommen muss, in Pixeln.
+; How close to an edge the pointer must come, in pixels.
+MSG_CORNER_SIZE
+Eckengröße
+; Corner size
+MSG_0_A_CORNER_ONLY_WHERE
+0: eine Ecke nur, wo der Mauszeiger hineingeschoben wird. Ab 2: ein Streifen an jedem Ende der Seitenränder, die nutzbare Höhe geteilt durch diesen Wert.
+; 0: a corner only where the pointer is pushed into it. From 2: a band at each end of the side edges, the usable height divided by this.
+MSG_DRAG_THRESHOLD
+Ziehschwelle
+; Drag threshold
+MSG_HOW_FAR_THE_POINTER_MUST
+Wie weit sich der Mauszeiger bewegen muss, damit es als Ziehen zählt.
+; How far the pointer must travel before it counts as a drag.
+MSG_PUSH_AGAINST_AN_EDGE
+Gegen einen Rand drücken
+; Push against an edge
+MSG_A_WINDOW_HELD_AT_AN
+Ein Fenster, das an einem Rand festgehalten wird, weil es den Bildschirm nicht verlassen darf oder der Randwiderstand von AmigaOS 4 es stoppt, hält auch den Mauszeiger zurück. Die Maus so viele Pixel weiter zu schieben zählt als Erreichen des Randes. 0: aus, nur der Mauszeiger selbst am Rand dockt an.
+; A window held at an edge, because it may not leave the screen or AmigaOS 4's edge resistance stops it, keeps the pointer back. Pushing the mouse on this far, in pixels, counts as reaching the edge. 0: off, only the pointer itself reaching the edge snaps.
+MSG_LOOK
+Aussehen
+; Look
+MSG_SHOW_THE_PREVIEW_FRAME
+Vorschaurahmen zeigen
+; Show the preview frame
+MSG_OUTLINE_WHERE_THE_WINDOW_WILL
+Beim Ziehen umreißen, wo das Fenster landen wird.
+; Outline where the window will land while dragging.
+MSG_GLIDE_INTO_PLACE
+Sanft an den Platz gleiten
+; Glide into place
+MSG_MOVE_THE_WINDOW_TO_ITS
+Das Fenster in einigen Schritten statt in einem in seine Zone bewegen. Jeder Schritt lässt das Programm neu zeichnen; auf einem langsamen Rechner oder bei einem großen Fenster sieht der direkte Sprung besser aus.
+; Move the window to its zone in a few steps instead of one. Every step asks the program to redraw itself, so on a slow machine or with a large window the plain jump looks better.
+MSG_SCREEN
+Bildschirm
+; Screen
+MSG_DOCKS
+Docks
+; Docks
+MSG_KEEP_CLEAR_OF_DOCKS
+Docks frei lassen
+; Keep clear of docks
+MSG_DETECT_DOCKS_AND_PANELS_AND
+Docks und Leisten erkennen und nie überdecken.
+; Detect docks and panels, and never cover them.
+MSG_SPACE_AROUND_A_DOCK
+Abstand um ein Dock
+; Space around a dock
+MSG_BREATHING_ROOM_LEFT_AROUND_A
+Freiraum um ein erkanntes Dock, in Pixeln.
+; Breathing room left around a detected dock, in pixels.
+MSG_MARGINS
+Ränder
+; Margins
+MSG_EXTRA_SPACE_LEFT_FREE_AT
+Zusätzlicher freier Raum am linken Rand.
+; Extra space left free at the left edge.
+MSG_TOP
+Oben
+; Top
+MSG_EXTRA_SPACE_LEFT_FREE_AT_2
+Zusätzlicher freier Raum am oberen Rand.
+; Extra space left free at the top edge.
+MSG_EXTRA_SPACE_LEFT_FREE_AT_3
+Zusätzlicher freier Raum am rechten Rand.
+; Extra space left free at the right edge.
+MSG_BOTTOM
+Unten
+; Bottom
+MSG_EXTRA_SPACE_LEFT_FREE_AT_4
+Zusätzlicher freier Raum am unteren Rand.
+; Extra space left free at the bottom edge.
+MSG_HOTKEYS
+Tastenkürzel
+; Hotkeys
+MSG_SNAP_THE_ACTIVE_WINDOW
+Das aktive Fenster andocken
+; Snap the active window
+MSG_LEFT_HALF
+Linke Hälfte
+; Left half
+MSG_SNAP_LEFT_REPEAT_FOR_THE
+Links andocken. Wiederholen für den Breitenwechsel unten.
+; Snap left. Repeat for the width cycle below.
+MSG_RIGHT_HALF
+Rechte Hälfte
+; Right half
+MSG_SNAP_RIGHT_REPEAT_FOR_THE
+Rechts andocken. Wiederholen für den Breitenwechsel unten.
+; Snap right. Repeat for the width cycle below.
+MSG_FILL_THE_USABLE_SCREEN_AREA
+Den nutzbaren Bildschirmbereich ausfüllen.
+; Fill the usable screen area.
+MSG_SNAP_TO_THE_TOP_LEFT
+Im oberen linken Viertel andocken.
+; Snap to the top left quarter.
+MSG_SNAP_TO_THE_TOP_RIGHT
+Im oberen rechten Viertel andocken.
+; Snap to the top right quarter.
+MSG_SNAP_TO_THE_BOTTOM_LEFT
+Im unteren linken Viertel andocken.
+; Snap to the bottom left quarter.
+MSG_SNAP_TO_THE_BOTTOM_RIGHT
+Im unteren rechten Viertel andocken.
+; Snap to the bottom right quarter.
+MSG_CENTRE
+Mitte
+; Centre
+MSG_KEEP_THE_WINDOWS_OWN_SIZE
+Die eigene Größe des Fensters behalten und es in die Mitte setzen.
+; Keep the window's own size and put it in the middle.
+MSG_PUT_BACK
+Zurücksetzen
+; Put back
+MSG_RESTORE_THE_BOX_THE_WINDOW
+Dem Fenster Lage und Größe von vor dem ersten Andocken zurückgeben.
+; Restore the box the window had before its first snap.
+MSG_REPEAT_A_HOTKEY_FOR_A
+Kürzel wiederholen für ein Drittel
+; Repeat a hotkey for a third
+MSG_PRESSING_THE_SAME_SIDE_HOTKEY
+Dasselbe Seitenkürzel noch einmal gibt dem Fenster zwei Drittel des Bildschirms, dann ein Drittel, dann wieder die Hälfte.
+; Pressing the same side hotkey again gives the window two thirds of the screen, then one third, then a half again.
+MSG_OPEN
+Öffnen
+; Open
+MSG_SELECTOR
+Auswahl
+; Selector
+MSG_OPEN_THE_SELECTOR_UNDER_THE
+Die Auswahl unter dem Mauszeiger öffnen. Dasselbe Kürzel schließt sie.
+; Open the selector under the pointer. The same hotkey closes it.
+MSG_PREFERENCES
+Einstellungen
+; Preferences
+MSG_OPEN_THESE_PREFERENCES_AS_EXCHANGES
+Diese Einstellungen öffnen, wie Anzeigen in Exchange. POPKEY geht auch.
+; Open these preferences, as Exchange's Show does. POPKEY works too.
+MSG_DIAGNOSTICS
+Diagnose
+; Diagnostics
+MSG_WINDOW_DUMP
+Fensterliste
+; Window dump
+MSG_PRINT_THE_WINDOWS_AND_DOCK
+Die Fenster und die Dock-Entscheidungen in die Ausgabe des Commodity schreiben.
+; Print the windows and dock decisions in the commodity's output.
+MSG_PREVIEW_FRAME_TEST
+Vorschaurahmen-Test
+; Preview frame test
+MSG_SHOW_THE_PREVIEW_FRAME_BRIEFLY
+Den Vorschaurahmen kurz zeigen, ohne zu ziehen.
+; Show the preview frame briefly, without a drag.
+MSG_NONE
+keine
+; none
+MSG_DRAG_WINDOWS_TO_THE_EDGES
+Fenster an den Rand ziehen und andocken
+; Drag windows to the edges to tile them
+MSG_HIDE
+Verbergen
+; Hide
