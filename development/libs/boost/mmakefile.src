@@ -29,7 +29,7 @@ development-libs-boost:
 		$(ARCHSRCDIR)/bootstrap.sh --prefix=$(AROS_DEVELOPER) --with-libraries=$(subst $(BOOSTSPACE),$(BOOSTCOMMA),$(BOOSTLIBS)) > $(GENDIR)/$(CURDIR)/bootstrap.log 2>&1 && \
 		$(ECHO) "Building boost libraries..." && \
 		$(ECHO) "using gcc : : $(SRCDIR)/$(CURDIR)/aros-b2-cxx.sh : <compileflags>\"$(CXXFLAGS) -DBOOST_HAS_PTHREADS -DHAVE_MMAP=0\" <linkflags>\"$(LDFLAGS)\" ;\n" > $(GENDIR)/$(CURDIR)/user-config.jam && \
-		AROS_B2_CXX="$(AROS_CXX)" $(GENDIR)/$(CURDIR)/b2 --quiet -sBOOST_ROOT="$(GENDIR)/$(CURDIR)" --user-config="$(GENDIR)/$(CURDIR)/user-config.jam" $(addprefix --with-,$(BOOSTLIBS)) toolset=gcc link=static variant=release && \
+		AROS_B2_CXX="$(AROS_CXX) $(TARGET_SYSROOT)" $(GENDIR)/$(CURDIR)/b2 --quiet -sBOOST_ROOT="$(GENDIR)/$(CURDIR)" --user-config="$(GENDIR)/$(CURDIR)/user-config.jam" $(addprefix --with-,$(BOOSTLIBS)) toolset=gcc link=static variant=release && \
 		$(TOUCH) $(boostlib-buildflag) ; \
 	fi
 	@$(IF) $(TEST) -f $(boostlib-buildflag) \
