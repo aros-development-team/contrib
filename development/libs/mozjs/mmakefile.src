@@ -18,7 +18,7 @@
 #  --enable-rust), so the port is only built when the tree has one.
 #
 #  AROS specifics (see the patch):
-#    - the JIT compilers are on (x86_64, riscv64). Their code lives in one
+#    - the JIT compilers are on (x86_64, aarch64, riscv64). Their code lives in one
 #      140 MB block of ordinary memory (AROS memory is executable and there
 #      is no mmap()/mprotect()), allocated when the engine starts.
 #    - no WebAssembly: its trap handling needs POSIX signal handlers with
@@ -66,6 +66,11 @@ MOZJS_GENDIR       := $(GENDIR)/$(CURDIR)
 # directory directly below the source directory)
 MOZJS_OBJDIR       := $(MOZJS_SRCDIR)/build-aros
 MOZJS_MOZCONFIG    := $(MOZJS_GENDIR)/mozconfig
+ifeq ($(AROS_TOOLCHAIN),llvm)
+MOZJS_BINUTILS     := $(CROSSTOOLSDIR)/bin/llvm-
+else
+MOZJS_BINUTILS     := $(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-
+endif
 MOZJS_CC           := $(MOZJS_GENDIR)/bin/$(AROS_TARGET_CPU)-aros-cc
 MOZJS_CXX          := $(MOZJS_GENDIR)/bin/$(AROS_TARGET_CPU)-aros-c++
 MOZJS_INCLUDEDIR   := $(AROS_INCLUDES)/mozjs-$(MOZJS_MAJOR)
@@ -103,7 +108,7 @@ workbench-libs-mozjs-crates :
 $(MOZJS_CC) $(MOZJS_CXX) : $(TOP)/$(CURDIR)/mmakefile
 	%mkdirs_q $(dir $@)
 	$(Q)$(ECHO) '#!/bin/sh' > $@
-	$(Q)$(ECHO) 'exec $(if $(filter %-c++,$@),$(TARGET_CXX),$(TARGET_CC)) "$$@" $(TARGET_ISA_CFLAGS) -fno-PIC' >> $@
+	$(Q)$(ECHO) 'exec $(if $(filter %-c++,$@),$(TARGET_CXX),$(TARGET_CC)) $(TARGET_SYSROOT) "$$@" $(TARGET_ISA_CFLAGS) -fno-PIC' >> $@
 	$(Q)chmod +x $@
 
 # On x86 the intgemm intrinsics bring in gemmology's AVX-VNNI kernel, which
@@ -150,12 +155,12 @@ MOZJS_ENV := \
     CC=$(MOZJS_CC) CXX=$(MOZJS_CXX) \
     HOST_CC="$(strip $(subst $(CC_PREFIX),,$(HOST_CC)))" HOST_CXX="$(strip $(subst $(CC_PREFIX),,$(HOST_CXX)))" \
     AR=$(RUST_TARGET_AR) \
-    RANLIB=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-ranlib \
-    NM=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-nm \
-    STRIP=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-strip \
-    OBJCOPY=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-objcopy \
-    READELF=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-readelf \
-    LLVM_OBJDUMP=$(CROSSTOOLSDIR)/$(AROS_TARGET_CPU)-aros-objdump \
+    RANLIB=$(MOZJS_BINUTILS)ranlib \
+    NM=$(MOZJS_BINUTILS)nm \
+    STRIP=$(MOZJS_BINUTILS)strip \
+    OBJCOPY=$(MOZJS_BINUTILS)objcopy \
+    READELF=$(MOZJS_BINUTILS)readelf \
+    LLVM_OBJDUMP=$(MOZJS_BINUTILS)objdump \
     RUSTC=$(TARGET_RUSTC) CARGO=$(HOST_CARGO) CBINDGEN=$(HOST_CBINDGEN) \
     PKG_CONFIG=$(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config \
     CFLAGS="-w" CXXFLAGS="-w" LDFLAGS=""
