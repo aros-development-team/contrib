@@ -1,0 +1,208 @@
+; EdgeSnap's texts: the catalog description. Each text is
+; "MSG_NAME (id//)" and its English on the next line, with \n for a line
+; break and \e for the escape character. scripts/catalog.py extract keeps
+; it in step with the sources; do not renumber. A text no source uses any
+; more is marked "; unused" and keeps its id, which no other text gets.
+; A translation is catalogs/<language>.ct, kept in step by
+; scripts/catalog.py update <language>. Keep every %s and %ld of a text,
+; in the same order, and its _ (the key of a button or a menu).
+#language english
+#version 1
+;
+MSG_PROJECT (1//)
+Project
+MSG_ABOUT (2//)
+About...
+MSG_QUIT (4//)
+Quit
+MSG_LEFT (5//)
+Left
+MSG_RIGHT (6//)
+Right
+MSG_TOP_LEFT (7//)
+Top left
+MSG_TOP_RIGHT (8//)
+Top right
+MSG_BOTTOM_LEFT (9//)
+Bottom left
+MSG_BOTTOM_RIGHT (10//)
+Bottom right
+MSG_MAXIMIZE (11//)
+Maximize
+MSG_NOT_SHOWN_NOW_WINDOWS_ARE (12//)
+Not shown now: windows are dragged with\ntheir contents and compositing is off.
+MSG_WINDOWS_CAN_MOVE_OFF_SCREEN (13//)
+Windows can move off-screen
+MSG_SAVE (14//)
+_Save
+MSG_USE (15//)
+_Use
+MSG_CANCEL (16//)
+_Cancel
+MSG_EDGESNAP_PREFERENCES (17//)
+EdgeSnap Preferences
+MSG_OK (18//)
+OK
+MSG_THE_HOTKEY_FOR_S_S (19//)
+The hotkey for %s:\n%s\n\nMatches %s. Choose another key or leave it empty.
+MSG_INVALID_HOTKEY_FOR_S_S (20//)
+Invalid hotkey for %s:\n%s\n\nUse an input description as Exchange writes it, or leave it empty.
+MSG_WINDOWS_CAN_MOVE_OFF_SCREEN_2 (21//)
+\"Windows can move off-screen\" could not be written:\nthe system's GUI preferences file refused it.
+MSG_ABOUT_EDGESNAP_PREFERENCES (22//)
+About EdgeSnap Preferences
+MSG_THE_PREFERENCES_COULD_NOT_BE (26//)
+The preferences could not be written.
+MSG_THE_SYSTEMS_OWN_SETTING_THE (27//)
+The system's own setting, the same one IControl has.\nWithout it a dragged window stops at the edge of the screen,\nand holds the pointer back with it.
+MSG_OK_2 (28//)
+_OK
+MSG_C_WINDOWS_CAN_MOVE_OFF (30//)
+\ec\"Windows can move off-screen\" could not be written:\nthe system's preferences file refused it.
+MSG_WINDOW_SNAPPING_PREFERENCES (31//)
+Window snapping preferences
+MSG_MIT_LICENCE (34//)
+MIT licence
+MSG_EDGESNAP_COULD_NOT_INITIALISE_ITS (35//)
+EdgeSnap could not initialise its snapping core.
+MSG_EDGESNAP_LIBRARY_COULD_NOT_BE (36//)
+edgesnap.library could not be opened.\n\nIt belongs in LIBS:. If EdgeSnap was installed and this still happens, the installation did not finish.
+MSG_EDGESNAP_LIBRARY_IS_OLDER_THAN (37//)
+edgesnap.library is older than this EdgeSnap needs.\n\nInstall the package again: the library in LIBS: must be replaced along with the commodity.
+MSG_EDGESNAP_LIBRARY_IS_THERE_BUT (38//)
+edgesnap.library is there but has no main interface.\n\nIt is probably an older version than this EdgeSnap needs: install the package again.
+; unused
+MSG_DRAG_WINDOWS_TO_SCREEN_EDGES (39//)
+Drag windows to screen edges to tile them
+MSG_EDGESNAP_COULD_NOT_REGISTER_ITSELF (40//)
+EdgeSnap could not register itself with Commodities.\n\nIt will not run. Exchange and commodities.library are what it needs.
+MSG_SNAPPING (41//)
+Snapping
+MSG_ZONES (42//)
+Zones
+MSG_WHICH_CORNERS_AND_EDGES_REACT (43//)
+Which corners and edges react
+MSG_WHICH_SCREEN_EDGES_AND_CORNERS (44//)
+Which screen edges and corners snap a window.
+MSG_HOLD_TO_IGNORE_ZONES (45//)
+Hold to ignore zones
+MSG_QUALIFIER_THAT_LETS_A_WINDOW (46//)
+Qualifier that lets a window be dragged past the zones.
+MSG_OLD_SIZE_WHEN_DRAGGED_AWAY (47//)
+Old size when dragged away
+MSG_A_SNAPPED_WINDOW_DRAGGED_BY (48//)
+A snapped window dragged by its title bar and let go away from the edges gets back the size it had before it was snapped, under the pointer. With the bypass key held it keeps the snapped size.
+MSG_SENSITIVITY (49//)
+Sensitivity
+MSG_EDGE_DISTANCE (50//)
+Edge distance
+MSG_HOW_CLOSE_TO_AN_EDGE (51//)
+How close to an edge the pointer must come, in pixels.
+MSG_CORNER_SIZE (52//)
+Corner size
+MSG_0_A_CORNER_ONLY_WHERE (53//)
+0: a corner only where the pointer is pushed into it. From 2: a band at each end of the side edges, the usable height divided by this.
+MSG_DRAG_THRESHOLD (54//)
+Drag threshold
+MSG_HOW_FAR_THE_POINTER_MUST (55//)
+How far the pointer must travel before it counts as a drag.
+MSG_PUSH_AGAINST_AN_EDGE (56//)
+Push against an edge
+MSG_A_WINDOW_HELD_AT_AN (57//)
+A window held at an edge, because it may not leave the screen or AmigaOS 4's edge resistance stops it, keeps the pointer back. Pushing the mouse on this far, in pixels, counts as reaching the edge. 0: off, only the pointer itself reaching the edge snaps.
+MSG_LOOK (58//)
+Look
+MSG_SHOW_THE_PREVIEW_FRAME (59//)
+Show the preview frame
+MSG_OUTLINE_WHERE_THE_WINDOW_WILL (60//)
+Outline where the window will land while dragging.
+MSG_GLIDE_INTO_PLACE (61//)
+Glide into place
+MSG_MOVE_THE_WINDOW_TO_ITS (62//)
+Move the window to its zone in a few steps instead of one. Every step asks the program to redraw itself, so on a slow machine or with a large window the plain jump looks better.
+MSG_SCREEN (63//)
+Screen
+MSG_DOCKS (64//)
+Docks
+MSG_KEEP_CLEAR_OF_DOCKS (65//)
+Keep clear of docks
+MSG_DETECT_DOCKS_AND_PANELS_AND (66//)
+Detect docks and panels, and never cover them.
+MSG_SPACE_AROUND_A_DOCK (67//)
+Space around a dock
+MSG_BREATHING_ROOM_LEFT_AROUND_A (68//)
+Breathing room left around a detected dock, in pixels.
+MSG_MARGINS (69//)
+Margins
+MSG_EXTRA_SPACE_LEFT_FREE_AT (70//)
+Extra space left free at the left edge.
+MSG_TOP (71//)
+Top
+MSG_EXTRA_SPACE_LEFT_FREE_AT_2 (72//)
+Extra space left free at the top edge.
+MSG_EXTRA_SPACE_LEFT_FREE_AT_3 (73//)
+Extra space left free at the right edge.
+MSG_BOTTOM (74//)
+Bottom
+MSG_EXTRA_SPACE_LEFT_FREE_AT_4 (75//)
+Extra space left free at the bottom edge.
+MSG_HOTKEYS (76//)
+Hotkeys
+MSG_SNAP_THE_ACTIVE_WINDOW (77//)
+Snap the active window
+MSG_LEFT_HALF (78//)
+Left half
+MSG_SNAP_LEFT_REPEAT_FOR_THE (79//)
+Snap left. Repeat for the width cycle below.
+MSG_RIGHT_HALF (80//)
+Right half
+MSG_SNAP_RIGHT_REPEAT_FOR_THE (81//)
+Snap right. Repeat for the width cycle below.
+MSG_FILL_THE_USABLE_SCREEN_AREA (82//)
+Fill the usable screen area.
+MSG_SNAP_TO_THE_TOP_LEFT (83//)
+Snap to the top left quarter.
+MSG_SNAP_TO_THE_TOP_RIGHT (84//)
+Snap to the top right quarter.
+MSG_SNAP_TO_THE_BOTTOM_LEFT (85//)
+Snap to the bottom left quarter.
+MSG_SNAP_TO_THE_BOTTOM_RIGHT (86//)
+Snap to the bottom right quarter.
+MSG_CENTRE (87//)
+Centre
+MSG_KEEP_THE_WINDOWS_OWN_SIZE (88//)
+Keep the window's own size and put it in the middle.
+MSG_PUT_BACK (89//)
+Put back
+MSG_RESTORE_THE_BOX_THE_WINDOW (90//)
+Restore the box the window had before its first snap.
+MSG_REPEAT_A_HOTKEY_FOR_A (91//)
+Repeat a hotkey for a third
+MSG_PRESSING_THE_SAME_SIDE_HOTKEY (92//)
+Pressing the same side hotkey again gives the window two thirds of the screen, then one third, then a half again.
+MSG_OPEN (93//)
+Open
+MSG_SELECTOR (94//)
+Selector
+MSG_OPEN_THE_SELECTOR_UNDER_THE (95//)
+Open the selector under the pointer. The same hotkey closes it.
+MSG_PREFERENCES (96//)
+Preferences
+MSG_OPEN_THESE_PREFERENCES_AS_EXCHANGES (97//)
+Open these preferences, as Exchange's Show does. POPKEY works too.
+MSG_DIAGNOSTICS (98//)
+Diagnostics
+MSG_WINDOW_DUMP (99//)
+Window dump
+MSG_PRINT_THE_WINDOWS_AND_DOCK (100//)
+Print the windows and dock decisions in the commodity's output.
+MSG_PREVIEW_FRAME_TEST (101//)
+Preview frame test
+MSG_SHOW_THE_PREVIEW_FRAME_BRIEFLY (102//)
+Show the preview frame briefly, without a drag.
+MSG_NONE (103//)
+none
+MSG_DRAG_WINDOWS_TO_THE_EDGES (104//)
+Drag windows to the edges to tile them
+MSG_HIDE (105//)
+Hide
