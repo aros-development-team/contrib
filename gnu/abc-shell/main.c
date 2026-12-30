@@ -183,12 +183,14 @@ main(int argc, char *argv[])
 #endif
         }
 
-        /* Set HOME. */
+#if !defined(__AROS__)
+        /* Set HOME. AROS has no /home: programs would ask the user for it. */
         {
                 struct tbl *vp = global("HOME");
                 /* setstr can't fail here */
                 setstr(vp, "/home", KSH_RETURN_ERROR);
         }
+#endif
 
         /* Set TMPDIR. */
         {

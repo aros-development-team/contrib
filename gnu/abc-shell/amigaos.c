@@ -699,8 +699,50 @@ int execve(const char *filename, char *const argv[], char *const envp[])
                 	FindTask(NULL)->tc_Node.ln_Name = (interpreter ? interpreter : fname);
                 	SetProgramName(interpreter ? interpreter : fname);
 
+#ifdef __AROS__
+                        /*
+                         * RunCommand() puts the argument line into the buffer
+                         * of Input(), freeing and allocating that buffer. The
+                         * shell, its other children and the programs they run
+                         * have this same file handle as their input, and may
+                         * be starting a program at this moment. Run the
+                         * program with a file handle structure of its own
+                         * that refers to the same open file: reads still go
+                         * to that file, the buffer belongs to this process.
+                         */
+                        BPTR realin = Input(), aliasin = BNULL;
+
+                        if (realin)
+                        {
+                            struct FileHandle *rfh = BADDR(realin);
+                            struct FileHandle *afh = AllocDosObject(DOS_FILEHANDLE, NULL);
+
+                            if (afh)
+                            {
+                                afh->fh_Interactive = rfh->fh_Interactive;
+                                afh->fh_Type        = rfh->fh_Type;
+                                afh->fh_Func3       = rfh->fh_Func3;
+                                afh->fh_Args        = rfh->fh_Args;
+                                afh->fh_Arg2        = rfh->fh_Arg2;
+                                aliasin = MKBADDR(afh);
+                                SelectInput(aliasin);
+                            }
+                        }
+#endif
+
                         lastresult=RunCommand(seglist,__get_default_stack_size(),
                                               full,strlen(full));
+
+#ifdef __AROS__
+                        /* The structure is only freed, never closed: the file
+                           stays open. A program that replaced its input
+                           stream is left with it. */
+                        if (aliasin && Input() == aliasin)
+                        {
+                            SelectInput(realin);
+                            FreeDosObject(DOS_FILEHANDLE, BADDR(aliasin));
+                        }
+#endif
                         if (lastresult == -1)
                             errno = ENOMEM;
                         else
