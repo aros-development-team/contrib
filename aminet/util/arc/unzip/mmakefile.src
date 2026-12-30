@@ -51,4 +51,16 @@ USER_CPPFLAGS := -DFUNZIP -DUNDER='"$(OS)"'
     progname=fUnZip objdir=$(GENDIR)/$(CURDIR)/fUnZip targetdir=$(EXEDIR) \
     files=$(FILESF)
 
+# The tools of the developer environment are handed *nix style paths:
+# build an unzip for them that takes such paths.
+#MM- contrib-development : development-unzip
+#MM development-unzip : includes linklibs
+
+USER_CPPFLAGS := -DUNDER='"$(OS)"'
+USER_LDFLAGS := -nix
+
+%build_prog mmake=development-unzip \
+    progname=unzip objdir=$(GENDIR)/$(CURDIR)/unzip-nix targetdir=$(AROS_DEVELOPER)/bin \
+    files=$(FILES)
+
 %common
