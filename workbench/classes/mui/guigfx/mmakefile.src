@@ -1,0 +1,34 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+USER_CFLAGS   := $(PARANOIA_CFLAGS)
+USER_INCLUDES := -I$(SRCDIR)/$(CURDIR)
+
+FILES         := guigfx guigfx_core zk_picture zk_picture_bitmap zk_picture_core zk_resample_rect
+INCLUDE_FILES := mui/Guigfx_mcc.h
+
+#MM- contrib-zune-classes : contrib-zune-classes-guigfx
+
+#MM- contrib-zune-classes-guigfx : contrib-zune-classes-guigfx-mcc \
+#MM      contrib-zune-classes-guigfx-test
+
+#MM  contrib-zune-classes-guigfx-mcc : includes linklibs contrib-gfx-libs-guigfx
+
+#MM  contrib-zune-classes-guigfx-test : includes linklibs contrib-zune-classes-guigfx-mcc
+
+%build_prog mmake=contrib-zune-classes-guigfx-test \
+    progname=guigfx files=test/guigfx objdir=$(OBJDIR)/test \
+    targetdir=$(AROS_TESTS)/Zune
+
+USER_LDFLAGS := -static
+
+%build_module mmake=contrib-zune-classes-guigfx-mcc \
+    modname=Guigfx modtype=mcc conffile=guigfx.conf \
+    files="$(FILES)" objdir=$(OBJDIR)/mcc \
+    moduledir=Extras/Zune/MCC_Guigfx/Classes/Zune uselibs=stdc
+
+#MM includes-copy
+%copy_includes path=mui dir=mui
+
+%common
