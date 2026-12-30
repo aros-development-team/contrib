@@ -171,7 +171,20 @@
  #define COUNT(d) (count)
  
  #define TAG_LEN 16 /* 16 bytes tag length works for all AEAD modes */
-@@ -2501,7 +2535,7 @@
+@@ -1577,7 +1611,12 @@
+             break;
+         }
+ 
++#if defined(OPENSSL_SYS_AROS)
++        /* The descriptors of the jobs are those of the C library, not sockets */
++        select_result = __posixc_waitselect(max_fd + 1, &waitfdset, NULL, NULL, NULL, NULL);
++#else
+         select_result = select(max_fd + 1, &waitfdset, NULL, NULL, NULL);
++#endif
+         if (select_result == -1 && errno == EINTR)
+             continue;
+ 
+@@ -2501,7 +2540,7 @@
              "You have chosen to measure elapsed time "
              "instead of user CPU time.\n");
  
