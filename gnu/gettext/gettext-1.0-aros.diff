@@ -212,3 +212,45 @@ diff -ruN gettext-1.0/gettext-runtime/intl/Makefile.in gettext-1.0.aros/gettext-
  # This rule is executed only on Woe32 systems.
  # Use $(RC) with libtool, $(WINDRES) when not using libtool.
  # The following sed expressions come from the windres-options script. They are
+diff -ruN gettext-1.0/gettext-tools/gnulib-lib/openat-proc.c gettext-1.0.aros/gettext-tools/gnulib-lib/openat-proc.c
+--- gettext-1.0/gettext-tools/gnulib-lib/openat-proc.c
++++ gettext-1.0.aros/gettext-tools/gnulib-lib/openat-proc.c
+@@ -66,7 +66,13 @@
+            + INT_STRLEN_BOUND (int))
+     };
+ 
++    /* AROS has no /proc: looking for it has the user asked for a volume
++       of that name.  */
++#ifdef __AROS__
++    static int proc_status = -1;
++#else
+     static int proc_status = 0;
++#endif
+     if (! proc_status)
+       {
+         /* Set PROC_STATUS to a positive value if /proc/self/fd is
+diff -ruN gettext-1.0/gettext-tools/gnulib-lib/getrandom.c gettext-1.0.aros/gettext-tools/gnulib-lib/getrandom.c
+--- gettext-1.0/gettext-tools/gnulib-lib/getrandom.c
++++ gettext-1.0.aros/gettext-tools/gnulib-lib/getrandom.c
+@@ -24,6 +24,9 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
++#ifdef __AROS__
++# include <stdlib.h>
++#endif
+ 
+ #if defined _WIN32 && ! defined __CYGWIN__
+ # define WIN32_LEAN_AND_MEAN
+@@ -163,6 +166,11 @@
+   return -1;
+ #elif HAVE_GETRANDOM
+   return getrandom (buffer, length, flags);
++#elif defined __AROS__
++  /* AROS has no /dev/random or /dev/urandom: looking for one has the user
++     asked for a volume of that name.  The C library has arc4random_buf().  */
++  arc4random_buf (buffer, length);
++  return length;
+ #else
+   static int randfd[2] = { -1, -1 };
+   bool devrandom = (flags & GRND_RANDOM) != 0;

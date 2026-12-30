@@ -140791,3 +140791,45 @@ diff -ruN -x autom4te.cache coreutils-9.11/src/timeout.c coreutils-9.11.aros/src
    if (monitored_pid == -1)
      {
        error (0, errno, _("fork system call failed"));
+diff -ruN -x autom4te.cache coreutils-9.11/lib/openat-proc.c coreutils-9.11.aros/lib/openat-proc.c
+--- coreutils-9.11/lib/openat-proc.c
++++ coreutils-9.11.aros/lib/openat-proc.c
+@@ -66,7 +66,13 @@
+            + INT_STRLEN_BOUND (int))
+     };
+ 
++    /* AROS has no /proc: looking for it has the user asked for a volume
++       of that name.  */
++#ifdef __AROS__
++    static int proc_status = -1;
++#else
+     static int proc_status = 0;
++#endif
+     if (! proc_status)
+       {
+         /* Set PROC_STATUS to a positive value if /proc/self/fd is
+diff -ruN -x autom4te.cache coreutils-9.11/lib/getrandom.c coreutils-9.11.aros/lib/getrandom.c
+--- coreutils-9.11/lib/getrandom.c
++++ coreutils-9.11.aros/lib/getrandom.c
+@@ -24,6 +24,9 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
++#ifdef __AROS__
++# include <stdlib.h>
++#endif
+ 
+ #if defined _WIN32 && ! defined __CYGWIN__
+ # define WIN32_LEAN_AND_MEAN
+@@ -163,6 +166,11 @@
+   return -1;
+ #elif HAVE_GETRANDOM
+   return getrandom (buffer, length, flags);
++#elif defined __AROS__
++  /* AROS has no /dev/random or /dev/urandom: looking for one has the user
++     asked for a volume of that name.  The C library has arc4random_buf().  */
++  arc4random_buf (buffer, length);
++  return length;
+ #else
+   static int randfd[2] = { -1, -1 };
+   bool devrandom = (flags & GRND_RANDOM) != 0;

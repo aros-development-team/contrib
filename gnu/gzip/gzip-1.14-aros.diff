@@ -59,3 +59,20 @@ diff -ruN --strip-trailing-cr gzip-1.14/lib/getprogname.c gzip-1.14.aros/lib/get
  # else
  #  error "getprogname module not ported to this OS"
  # endif
+diff -ruN --strip-trailing-cr gzip-1.14/lib/openat-proc.c gzip-1.14.aros/lib/openat-proc.c
+--- gzip-1.14/lib/openat-proc.c
++++ gzip-1.14.aros/lib/openat-proc.c
+@@ -66,7 +66,13 @@
+            + INT_STRLEN_BOUND (int))
+     };
+ 
++    /* AROS has no /proc: looking for it has the user asked for a volume
++       of that name.  */
++#ifdef __AROS__
++    static int proc_status = -1;
++#else
+     static int proc_status = 0;
++#endif
+     if (! proc_status)
+       {
+         /* Set PROC_STATUS to a positive value if /proc/self/fd is

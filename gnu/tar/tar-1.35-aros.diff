@@ -187,3 +187,20 @@ diff -ruN tar-1.35/src/tar.c tar-1.35.aros/src/tar.c
    args.backup_suffix_string = getenv ("SIMPLE_BACKUP_SUFFIX");
  
    posixly_correct = getenv ("POSIXLY_CORRECT") != NULL;
+diff -ruN tar-1.35/gnu/openat-proc.c tar-1.35.aros/gnu/openat-proc.c
+--- tar-1.35/gnu/openat-proc.c
++++ tar-1.35.aros/gnu/openat-proc.c
+@@ -66,7 +66,13 @@
+            + INT_STRLEN_BOUND (int))
+     };
+ 
++    /* AROS has no /proc: looking for it has the user asked for a volume
++       of that name.  */
++#ifdef __AROS__
++    static int proc_status = -1;
++#else
+     static int proc_status = 0;
++#endif
+     if (! proc_status)
+       {
+         /* Set PROC_STATUS to a positive value if /proc/self/fd is

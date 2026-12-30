@@ -224,3 +224,20 @@ diff -ruN findutils-4.11.0/xargs/xargs.c findutils-4.11.0.aros/xargs/xargs.c
          wait_for_proc (false, 1u);
  
        switch (child)
+diff -ruN findutils-4.11.0/gl/lib/openat-proc.c findutils-4.11.0.aros/gl/lib/openat-proc.c
+--- findutils-4.11.0/gl/lib/openat-proc.c
++++ findutils-4.11.0.aros/gl/lib/openat-proc.c
+@@ -66,7 +66,13 @@
+            + INT_STRLEN_BOUND (int))
+     };
+ 
++    /* AROS has no /proc: looking for it has the user asked for a volume
++       of that name.  */
++#ifdef __AROS__
++    static int proc_status = -1;
++#else
+     static int proc_status = 0;
++#endif
+     if (! proc_status)
+       {
+         /* Set PROC_STATUS to a positive value if /proc/self/fd is

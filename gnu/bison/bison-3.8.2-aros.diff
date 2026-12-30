@@ -79,3 +79,20 @@ diff -ruN bison-3.8.2/lib/spawni.c bison-3.8.2.aros/lib/spawni.c
  
    /* Set the effective user and group IDs.  */
    if ((flags & POSIX_SPAWN_RESETIDS) != 0
+diff -ruN bison-3.8.2/lib/openat-proc.c bison-3.8.2.aros/lib/openat-proc.c
+--- bison-3.8.2/lib/openat-proc.c
++++ bison-3.8.2.aros/lib/openat-proc.c
+@@ -62,7 +62,13 @@
+            + INT_STRLEN_BOUND (int))
+     };
+ 
++    /* AROS has no /proc: looking for it has the user asked for a volume
++       of that name.  */
++#ifdef __AROS__
++    static int proc_status = -1;
++#else
+     static int proc_status = 0;
++#endif
+     if (! proc_status)
+       {
+         /* Set PROC_STATUS to a positive value if /proc/self/fd is

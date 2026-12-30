@@ -103,3 +103,28 @@ diff -ruN sed-4.10/lib/getprogname.c sed-4.10.aros/lib/getprogname.c
  # else
  #  error "getprogname module not ported to this OS"
  # endif
+diff -ruN sed-4.10/lib/getrandom.c sed-4.10.aros/lib/getrandom.c
+--- sed-4.10/lib/getrandom.c
++++ sed-4.10.aros/lib/getrandom.c
+@@ -24,6 +24,9 @@
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <unistd.h>
++#ifdef __AROS__
++# include <stdlib.h>
++#endif
+ 
+ #if defined _WIN32 && ! defined __CYGWIN__
+ # define WIN32_LEAN_AND_MEAN
+@@ -163,6 +166,11 @@
+   return -1;
+ #elif HAVE_GETRANDOM
+   return getrandom (buffer, length, flags);
++#elif defined __AROS__
++  /* AROS has no /dev/random or /dev/urandom: looking for one has the user
++     asked for a volume of that name.  The C library has arc4random_buf().  */
++  arc4random_buf (buffer, length);
++  return length;
+ #else
+   static int randfd[2] = { -1, -1 };
+   bool devrandom = (flags & GRND_RANDOM) != 0;
