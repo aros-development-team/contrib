@@ -1,0 +1,56 @@
+include $(SRCDIR)/config/aros.cfg
+-include $(SRCDIR)/tools/crosstools/rust.cfg
+
+#
+# The Rust compiler for AROS, running on AROS
+#
+# rustc is built a second time from the source tree of the Rust crosstool
+# (tools/crosstools/rust), this time as an AROS program: the cross compiler
+# compiles the compiler. The result is installed in the Developer drawer with
+# the standard library the crosstool built for the target, so that
+#
+#     rustc hello.rs
+#
+# works in an AROS shell. See README.md.
+#
+
+#MM- contrib-development : contrib-development-compilers-rust-$(TARGET_RUST)
+#MM- contrib-development-compilers-rust-yes : contrib-development-compilers-rust-$(AROS_TARGET_CPU)
+
+# The CPUs the compiler has been built and run on.
+#MM- contrib-development-compilers-rust-x86_64 : contrib-development-compilers-rust
+#MM- contrib-development-compilers-rust-riscv64 : contrib-development-compilers-rust
+
+#MM contrib-development-compilers-rust : tools-crosstools-rust
+
+# What rust's bootstrap leaves in the crosstool's build directory: rustc as an
+# AROS program, and the standard library (rlib files and their metadata) the
+# cross compiler built for the target, which the AROS-hosted compiler links
+# programs against as well. Bootstrap's stamp file names the files of the
+# standard library, each after a 't' and ended by a NUL.
+RUST_NATIVE_RUSTC       := $(RUST_BUILDDIR)/$(RUST_HOST_TRIPLE)/stage2-rustc/$(RUST_TARGET_TRIPLE)/release/rustc-main
+RUST_NATIVE_STD_STAMP   := $(RUST_BUILDDIR)/$(RUST_HOST_TRIPLE)/stage1-std/$(RUST_TARGET_TRIPLE)/dist/.libstd-stamp
+
+# rustc looks for its libraries beside itself: <sysroot>/bin/rustc and
+# <sysroot>/lib/rustlib/<target>/lib, with the Developer drawer as <sysroot>.
+RUST_NATIVE_BINDIR      := $(AROS_DEVELOPER)/bin
+RUST_NATIVE_LIBDIR      := $(AROS_DEVELOPER)/lib/rustlib/$(RUST_TARGET_TRIPLE)/lib
+
+#MM
+contrib-development-compilers-rust :
+	@$(ECHO) "Building   rustc $(RUST_VERSION) for $(RUST_TARGET_TRIPLE), running on $(RUST_TARGET_TRIPLE)"
+	+$(RUST_XPY) build --stage 2 --host $(RUST_TARGET_TRIPLE) --target $(RUST_TARGET_TRIPLE) compiler/rustc
+	%mkdirs_q $(RUST_NATIVE_BINDIR) $(RUST_NATIVE_LIBDIR)
+	@$(ECHO) "Installing rustc $(RUST_VERSION) in $(subst $(TOP)/,,$(AROS_DEVELOPER))"
+	@$(TARGET_STRIP) -o $(RUST_NATIVE_BINDIR)/rustc $(RUST_NATIVE_RUSTC)
+	@$(RM) $(RUST_NATIVE_LIBDIR)/*.rlib $(RUST_NATIVE_LIBDIR)/*.rmeta
+	@tr '\0' '\n' < $(RUST_NATIVE_STD_STAMP) | sed -n 's/^t//p' | while read f ; do \
+	    $(CP) "$$f" $(RUST_NATIVE_LIBDIR)/ || exit 1 ; \
+	done
+
+#MM
+contrib-development-compilers-rust-clean :
+	$(RM) $(RUST_NATIVE_BINDIR)/rustc $(AROS_DEVELOPER)/lib/rustlib \
+	      $(RUST_BUILDDIR)/$(RUST_HOST_TRIPLE)/stage2-rustc
+
+%common
