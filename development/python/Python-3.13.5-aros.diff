@@ -73,3 +73,17 @@ diff -ruN Python-3.13.5/Python/pytime.c Python-3.13.5.aros/Python/pytime.c
  #else
  #  error "unsupported time_t size"
  #endif
+diff -ruN Python-3.13.5/Lib/site.py Python-3.13.5.aros/Lib/site.py
+--- Python-3.13.5/Lib/site.py
++++ Python-3.13.5.aros/Lib/site.py
+@@ -292,8 +292,8 @@
+     if env_base:
+         return env_base
+ 
+-    # Emscripten, iOS, tvOS, VxWorks, WASI, and watchOS have no home directories
+-    if sys.platform in {"emscripten", "ios", "tvos", "vxworks", "wasi", "watchos"}:
++    # AROS, Emscripten, iOS, tvOS, VxWorks, WASI, and watchOS have no home directories
++    if sys.platform in {"aros", "emscripten", "ios", "tvos", "vxworks", "wasi", "watchos"}:
+         return None
+ 
+     def joinuser(*args):

@@ -29,6 +29,10 @@ PYTHON_ENV  += MODULE_BUILDTYPE=static ac_cv_func_dlopen=no ac_cv_header_dlfcn_h
 # gettext is not linked in
 PYTHON_ENV  += ac_cv_header_libintl_h=no
 
+# select() and pselect() are used on files and terminals only: take the
+# wrappers of __posixc_waitselect() from <sys/select.h>.
+USER_CPPFLAGS := -D__POSIXC_SELECT_WRAPPERS
+
 %fetch_and_build mmake=development-python package=Python \
     version=$(PYTHON_VERSION) suffixes="tar.xz" patch=yes \
     package_repo="$(PYTHON_REPO)" \
