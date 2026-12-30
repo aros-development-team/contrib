@@ -55,6 +55,10 @@ CMAKE_OPTIONS := \
 # STATIC, bind, send ...) that the C++ sources use for their own members.
 CMAKE_CXXDEFS := -DNO_AMIGA_LINKAGE_TYPES -DBSDSOCKET_NOLIBDEFINES
 
+# libarchive waits with select() for the pipes of a filter program: take
+# the wrappers of __posixc_waitselect() from <sys/select.h>.
+CMAKE_CDEFS := -D__POSIXC_SELECT_WRAPPERS
+
 #MM- contrib-development : contrib-development-cmake
 #MM- contrib-development-cmake : development-cmake development-cmake-platform
 
@@ -71,7 +75,7 @@ CMAKE_CXXDEFS := -DNO_AMIGA_LINKAGE_TYPES -DBSDSOCKET_NOLIBDEFINES
 
 %build_with_cmake mmake=development-cmake \
        srcdir="$(PORTSDIR)/cmake/$(ARCHBASE)" prefix="$(AROS_DEVELOPER)" nix=yes \
-       extracxxflags="$(CMAKE_CXXDEFS)" \
+       extracflags="$(CMAKE_CDEFS)" extracxxflags="$(CMAKE_CXXDEFS)" \
        extraoptions="$(CMAKE_OPTIONS)"
 
 # The platform description of AROS that the cross builds use, for the

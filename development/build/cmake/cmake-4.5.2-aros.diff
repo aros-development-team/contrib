@@ -102,8 +102,8 @@ diff -ruN cmake-4.5.2/Utilities/cmlibuv/include/uv/unix.h cmake-4.5.2.aros/Utili
  
 diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/aros.c cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros.c
 --- cmake-4.5.2/Utilities/cmlibuv/src/unix/aros.c	1970-01-01 00:00:00.000000000 +0000
-+++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros.c	2026-12-25 23:41:09.353775910 +0000
-@@ -0,0 +1,516 @@
++++ cmake-4.5.2.aros/Utilities/cmlibuv/src/unix/aros.c	2026-12-26 04:15:58.991221192 +0000
+@@ -0,0 +1,517 @@
 +/* AROS platform support for libuv. */
 +
 +#include "uv.h"
@@ -332,7 +332,8 @@ diff -ruN cmake-4.5.2/Utilities/cmlibuv/src/unix/aros.c cmake-4.5.2.aros/Utiliti
 +        FD_SET(fd, &rd);
 +        tv.tv_sec = 0;
 +        tv.tv_usec = 0;
-+        if (select(fd + 1, &rd, NULL, NULL, &tv) > 0 && FD_ISSET(fd, &rd))
++        if (__posixc_waitselect(fd + 1, &rd, NULL, NULL, &tv, NULL) > 0 &&
++            FD_ISSET(fd, &rd))
 +          fds[i].revents |= POLLIN;
 +      }
 +    }
