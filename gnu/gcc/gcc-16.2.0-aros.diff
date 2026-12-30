@@ -449,7 +449,7 @@ diff -ruN gcc-16.2.0/gcc/config/arm/t-aros gcc-16.2.0.aros/gcc/config/arm/t-aros
 diff -ruN gcc-16.2.0/gcc/config/aros.h gcc-16.2.0.aros/gcc/config/aros.h
 --- gcc-16.2.0/gcc/config/aros.h	1970-01-01 00:00:00.000000000 +0000
 +++ gcc-16.2.0.aros/gcc/config/aros.h	2020-12-27 16:58:14.310000000 +0000
-@@ -0,0 +1,123 @@
+@@ -0,0 +1,129 @@
 +/* Definitions for AROS
 +   Copyright (C) 1995, 1996, 1997, 1998, 1999, 2000 Free Software Foundation, Inc.
 +   Contributed by Fabio Alemagna
@@ -504,6 +504,12 @@ diff -ruN gcc-16.2.0/gcc/config/aros.h gcc-16.2.0.aros/gcc/config/aros.h
 +
 +#undef MD_EXEC_PREFIX
 +#undef MD_STARTFILE_PREFIX
++
++/* Startup files and libraries come from the system root only: the directory
++   beside a native compiler is that of its default system root, and has to
++   give way when another one is named.  */
++#undef STARTFILE_PREFIX_SPEC
++#define STARTFILE_PREFIX_SPEC "/lib/"
 +
 +/* Provide a STARTFILE_SPEC appropriate for AROS. AROS has its own
 +   set of startup files which also take care of handling C++
