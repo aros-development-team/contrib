@@ -23,6 +23,9 @@ XORRISO_CFLAGS := $(OPTIMIZATION_CFLAGS) -DLibburn_use_sg_dummY
 # because its presence there breaks the native gnu toolchain.
 #
 USER_CPPFLAGS := -I$(AROS_CONTRIB_INCLUDES)
+# select() and pselect() are used on files and terminals only: take the
+# wrappers of __posixc_waitselect() from <sys/select.h>.
+USER_CPPFLAGS += -D__POSIXC_SELECT_WRAPPERS
 USER_LDFLAGS := -L$(AROS_CONTRIB_LIB)
 
 XORRISO_OPTIONS := --disable-shared

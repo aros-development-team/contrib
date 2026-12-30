@@ -10,5 +10,8 @@ GAWK_VERSION = 5.4.1
 
 NOWARN_FLAGS := $(NOWARN_IMPLICIT_FUNCTION_DECL)
 USER_CFLAGS := $(CFLAGS_GNU99) $(NOWARN_FLAGS)
+# select() and pselect() are used on files and terminals only: take the
+# wrappers of __posixc_waitselect() from <sys/select.h>.
+USER_CPPFLAGS := -D__POSIXC_SELECT_WRAPPERS
 
 %fetch_and_build_gnu_development package=gawk version=$(GAWK_VERSION) patch=yes

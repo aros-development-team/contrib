@@ -6,6 +6,15 @@ include $(SRCDIR)/config/aros-contrib.cfg
 #MM- contrib-gnu : contrib-gnu-diffutils
 #MM- contrib-gnu-diffutils : development-diffutils
 
+# gnulib's tests use select() and pselect() on files only: take the
+# wrappers of __posixc_waitselect() from <sys/select.h>.
+USER_CPPFLAGS := -D__POSIXC_SELECT_WRAPPERS
+# configure looks for the two functions in the link libraries, where the
+# wrappers are not.
+DIFFUTILS_SELECT_ENV := ac_cv_func_pselect=yes gl_cv_sig_pselect=yes \
+    gl_cv_func_pselect_detects_ebadf=yes gl_cv_func_select_supports0=yes \
+    gl_cv_func_select_detects_ebadf=yes
+
 REPOSITORIES := ftp://ftp.gnu.org/pub/gnu/diffutils \
  http://ftp.vim.org/gnu/diffutils \
  http://ftp.swin.edu.au/gnu/diffutils \
@@ -13,4 +22,4 @@ REPOSITORIES := ftp://ftp.gnu.org/pub/gnu/diffutils \
 
 %fetch_and_build_gnu_development package=diffutils version=3.12 patch=yes extraoptions="--disable-year2038" \
     package_repo=$(REPOSITORIES) suffixes="tar.xz" \
-    config_env_extra="gl_cv_func_strcasecmp_works=yes"
+    config_env_extra="gl_cv_func_strcasecmp_works=yes $(DIFFUTILS_SELECT_ENV)"

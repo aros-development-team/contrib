@@ -21,7 +21,9 @@ PERL_CC           := $(PERL_TOOLPREFIX)gcc
 
 # -Dfork=vfork: there is no fork(). system(), pipe opens and backticks work
 # through vfork(); a child that goes on running Perl code does not.
-PERL_CCFLAGS      := -nix -D_GNU_SOURCE -Dfork=vfork $(TARGET_ISA_CFLAGS)
+# select() and pselect() are used on files and terminals only: take the
+# wrappers of __posixc_waitselect() from <sys/select.h>.
+PERL_CCFLAGS      := -nix -D_GNU_SOURCE -Dfork=vfork -D__POSIXC_SELECT_WRAPPERS $(TARGET_ISA_CFLAGS)
 PERL_LDFLAGS      := -nix $(TARGET_ISA_CFLAGS)
 
 # Extensions that are left out:
