@@ -63,6 +63,13 @@ CMAKE_CDEFS := -D__POSIXC_SELECT_WRAPPERS
 #MM- contrib-development-cmake : development-cmake development-cmake-platform
 
 #MM development-cmake : includes-copy linklibs contrib-curl linklibs-iconv \
+#MM     workbench-libs-z-linklib \
+#MM     external-bz2-lib-linklib \
+#MM     workbench-libs-lzma-library-includes \
+#MM     workbench-libs-lzma-library-linklib \
+#MM     workbench-libs-zstd-library-linklib \
+#MM     workbench-libs-expat-lib-includes \
+#MM     workbench-libs-expat-lib-linklib \
 #MM     development-cmake-fetch
 
 %fetch mmake=development-cmake-fetch archive=$(ARCHBASE) destination=$(PORTSDIR)/cmake \
