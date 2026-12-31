@@ -1,3 +1,18 @@
+diff -ruN cmake-4.5.2/Source/LexerParser/cmFortranParserTokens.h cmake-4.5.2.aros/Source/LexerParser/cmFortranParserTokens.h
+--- cmake-4.5.2/Source/LexerParser/cmFortranParserTokens.h	2026-12-18 16:44:16.000000000 +0000
++++ cmake-4.5.2.aros/Source/LexerParser/cmFortranParserTokens.h	2026-12-31 22:38:46.055976724 +0000
+@@ -37,6 +37,11 @@
+ 
+ #ifndef YY_CMFORTRAN_YY_CMFORTRANPARSERTOKENS_H_INCLUDED
+ # define YY_CMFORTRAN_YY_CMFORTRANPARSERTOKENS_H_INCLUDED
++#if defined(__AROS__)
++/* WORD is a type of the AROS headers, which the headers of the C++ library
++   bring in with some compilers: give the token another name. */
++# define WORD cmFortran_WORD
++#endif
+ /* Debug traces.  */
+ #ifndef YYDEBUG
+ # define YYDEBUG 0
 diff -ruN cmake-4.5.2/Source/cmSystemTools.cxx cmake-4.5.2.aros/Source/cmSystemTools.cxx
 --- cmake-4.5.2/Source/cmSystemTools.cxx	2026-12-18 16:44:16.000000000 +0000
 +++ cmake-4.5.2.aros/Source/cmSystemTools.cxx	2026-12-25 23:51:08.799010262 +0000
