@@ -41,9 +41,10 @@ RADICLE_GENDIR      := $(GENDIR)/$(CURDIR)
 RADICLE_TARGETDIR   := $(RADICLE_GENDIR)/target
 RADICLE_CARGO_CONFIG := $(RADICLE_GENDIR)/cargo-config.toml
 RADICLE_DESTDIR     := $(AROS_DEVELOPER)/bin
-# Per build tree: the fetch also moves this tree's Cargo.lock to the crate
-# stores' versions (the downloads go to the shared cargo home).
-RADICLE_CRATES_FETCHED := $(RADICLE_GENDIR)/.$(RADICLE_ARCHIVE)-fetched
+# Kept beside the Cargo.lock it stands for: the fetch also moves that file to
+# the crate stores' versions (the downloads go to the shared cargo home), and
+# a source that is unpacked again needs that again.
+RADICLE_CRATES_FETCHED := $(RADICLE_SRCDIR)/.$(RADICLE_ARCHIVE)-fetched
 
 RADICLE_AROS_CRATESDIR := $(SRCDIR)/$(CURDIR)/crates
 
