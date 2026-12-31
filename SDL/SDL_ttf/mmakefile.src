@@ -19,7 +19,11 @@ USER_LDFLAGS := -L$(AROS_CONTRIB_LIB)
 # showfont.c converts its sample text with iconv itself, so libiconv is the
 # test program's own dependency rather than SDL_ttf's; it is the SDK's GNU
 # libiconv, which ships no pkg-config file.
-SDL_TTF_TEST_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l SDL_ttf)) iconv
+# make reads this file for every target in the directory: pkg-config is only
+# asked once the file it is to read is there.
+SDL_TTF_PC := $(AROS_LIB)/pkgconfig/SDL_ttf.pc
+SDL_TTF_TEST_LIBS = $(patsubst -l%,%,$(if $(wildcard $(SDL_TTF_PC)),$(shell \
+    $(AROS_PKGCONFIG) --libs-only-l SDL_ttf))) iconv
 
 %build_prog mmake=development-SDL_ttf-test progname=sdl_ttf_showfont files=$(FILES) \
     targetdir=$(AROS_TESTS) uselibs="$(SDL_TTF_TEST_LIBS)"
