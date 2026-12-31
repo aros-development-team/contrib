@@ -270,7 +270,12 @@ USER_INCLUDES := -I$(AROS_INCLUDES)/SDL -I$(AROS_CONTRIB_INCLUDES)
 # pthread is openal-info's own: it is not something openal.pc has to say,
 # the link stub needing nothing itself.
 AROS_PKGCONFIG := $(TOOLDIR)/$(AROS_TARGET_CPU)-aros-pkg-config
-OPENAL_UTILS_LIBS = $(patsubst -l%,%,$(shell $(AROS_PKGCONFIG) --libs-only-l openal)) pthread
+# make reads this file for every target in the directory: pkg-config is only
+# asked once the files it is to read are there.
+OPENAL_PC := $(AROS_LIB)/pkgconfig/openal.pc
+SDL_SOUND_PC := $(AROS_LIB)/pkgconfig/SDL_sound.pc
+OPENAL_UTILS_LIBS = $(patsubst -l%,%,$(if $(wildcard $(OPENAL_PC)),$(shell \
+    $(AROS_PKGCONFIG) --libs-only-l openal))) pthread
 
 %build_progs mmake=contrib-openal-utils \
     targetdir=$(EXEDIR) \
@@ -300,8 +305,8 @@ EXEDIR  := $(AROS_TESTS)/OpenAL
 # and friends, through common/sdl_sound.c. SDL_sound.pc names the ones it was
 # built with, so the list does not have to be kept in step with it - the
 # vorbis it used to name is not among them. pthread is the examples' own.
-OPENAL_EXAMPLE_LIBS = $(patsubst -l%,%,$(shell \
-    $(AROS_PKGCONFIG) --libs-only-l SDL_sound openal)) pthread
+OPENAL_EXAMPLE_LIBS = $(patsubst -l%,%,$(if $(and $(wildcard $(OPENAL_PC)),$(wildcard $(SDL_SOUND_PC))),$(shell \
+    $(AROS_PKGCONFIG) --libs-only-l SDL_sound openal))) pthread
 
 # common/sdl_sound.c was a helper of openal-soft's that no longer exists: the
 # examples call SDL_sound directly now, allatency, alreverb and alstream
