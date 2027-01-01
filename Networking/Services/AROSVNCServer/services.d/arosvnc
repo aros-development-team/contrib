@@ -15,6 +15,7 @@
 #             (otherwise each new client needs confirmation on the local
 #             display, which an unattended server cannot give).
 #
+Name=VNC Remote Desktop
 Path=SYS:System/Network/Services/AROSVNCServer
 Order=20
 StopSig=12
