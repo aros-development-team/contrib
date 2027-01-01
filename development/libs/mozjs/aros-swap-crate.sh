@@ -21,9 +21,14 @@ rm -rf "$VENDORED"
 cp -r "$AROSCRATE" "$VENDORED"
 rm -f "$VENDORED/Cargo.lock" "$VENDORED/Cargo.toml.orig"
 # the crate's own version (the first one in the manifest) ...
-sed -i "0,/^version = .*/s//version = \"$VER\"/" "$VENDORED/Cargo.toml"
 # ... and, where it depends on libc, any 0.2 release will do: the libc that
 # is swapped in carries the vendored (older) number as well.
-sed -i '/dependencies\.libc\]$/{n;s/^version = .*/version = "0.2"/}' "$VENDORED/Cargo.toml"
+# (awk: "sed -i" differs between GNU and BSD)
+awk -v ver="$VER" '
+    /^version = / && !done { print "version = \"" ver "\""; done = 1; libc = 0; next }
+    /^version = / && libc  { print "version = \"0.2\""; libc = 0; next }
+    { libc = /dependencies\.libc\]$/; print }
+' "$VENDORED/Cargo.toml" > "$VENDORED/Cargo.toml.new"
+mv "$VENDORED/Cargo.toml.new" "$VENDORED/Cargo.toml"
 printf '{"files":{},"package":"%s"}\n' "$PKG" > "$VENDORED/.cargo-checksum.json"
 basename "$AROSCRATE" > "$VENDORED/.aros-crate"
