@@ -13,6 +13,7 @@ REPOSITORIES := https://download.gnome.org/sources/libxslt/1.1 \
  https://download.videolan.org/contrib/libxslt
 
 XSLT_OPTIONS := \
+    --disable-maintainer-mode \
     --without-crypto \
     --without-plugins \
     --with-libxml-prefix=$(TOOLDIR) \
