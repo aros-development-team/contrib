@@ -771,6 +771,14 @@ LONG WRAP_MPEGA_decode_frame(MPEGA_STREAM *mpega_stream, WORD *pcm[MPEGA_MAX_CHA
                 else error = 0;
             }
 
+            /* The first frames of a cut file refer to data before its start.
+               Like the original library, give silence for them. */
+            if (error == MAD_ERROR_BADDATAPTR)
+            {
+                mad_frame_mute(&dechandle->frame);
+                error = 0;
+            }
+
             if (error)
             {
                 switch (error)
