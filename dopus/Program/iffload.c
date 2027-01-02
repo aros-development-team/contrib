@@ -174,6 +174,7 @@ char *name;
     CRange cyclerange[6];
 	APTR dto = NULL;
 	BOOL dt_ok = 0;
+    unsigned char *dto_colours = NULL;
 
     picturename = name;
     viewmode = -1;
@@ -223,18 +224,23 @@ DTload:
                                    PDTA_FreeSourceBitMap, TRUE,
                                    TAG_END)))
          {
-          struct BitMapHeader *dto_bmhd;
+          struct BitMapHeader *dto_bmhd = NULL;
+          /* The datatype stores values of the size of a pointer */
+          IPTR dto_mode = INVALID_ID, dto_numcolours = 0;
 
           if (GetDTAttrs (dto,
-                      PDTA_ModeID,            &viewmode,
+                      PDTA_ModeID,            &dto_mode,
                       PDTA_BitMapHeader,      &dto_bmhd,
-                      PDTA_ColorRegisters,    &colourptr,
-                      PDTA_NumColors,         &coloursize,
-                      TAG_DONE)==4)
+                      PDTA_ColorRegisters,    &dto_colours,
+                      PDTA_NumColors,         &dto_numcolours,
+                      TAG_DONE)==4 && dto_bmhd)
            {
+            viewmode = (int)dto_mode;
 D(bug("viewmode(0) = %08lx\n",viewmode));
             bmhd = *dto_bmhd;
-            coloursize*=3;
+            coloursize = dto_colours ? (int)dto_numcolours*3 : 0;
+            colourptr = 0;
+            FreeVec(picbuffer);
             picbuffer=NULL;
 
             dt_ok = TRUE;
@@ -397,7 +403,7 @@ D(bug("viewmode(0) = %08lx\n",viewmode));
     if ((config->viewbits&VIEWBITS_8BITSPERGUN || bmhd.bmh_Pad&BMHF_CMAPOK) &&
         colourtable_8) palette32=1;
 
-    build_palettes(&picbuffer[colourptr],coloursize,colourtable_4,colourtable_8);
+    build_palettes(dt_ok ? dto_colours : (unsigned char *)&picbuffer[colourptr],coloursize,colourtable_4,colourtable_8);
 
     imagewidth = bmhd.bmh_Width;
     screenwidth = bmhd.bmh_Width;
@@ -435,6 +441,18 @@ D(bug("extflag,viewmode(1) = %ld,%08lx\n",extflag,viewmode));
 D(bug("extflag,viewmode(2) = %ld,%08lx\n",extflag,viewmode));
      }
 
+#ifdef __AROS__
+    /* There is usually no display with the modes of the Amiga chipset */
+    if (ModeNotAvailable(viewmode)) {
+        viewmode=BestModeID(BIDTAG_DesiredWidth,imagewidth,
+                            BIDTAG_DesiredHeight,imageheight,
+                            BIDTAG_Depth,depth,
+                            TAG_END);
+        if (viewmode==INVALID_ID) viewmode=GetVPModeID(&Window->WScreen->ViewPort);
+        extflag=1;
+    }
+#endif
+
     if ((handle=FindDisplayInfo(viewmode))) {
         if (!(a=GetDisplayInfoData(handle,dimbuf,DIMBUFSIZE,DTAG_NAME,0))) {
             DisplayInfoHandle *temphandle;
@@ -454,6 +472,8 @@ D(bug("extflag,viewmode(2) = %ld,%08lx\n",extflag,viewmode));
         dimension=(struct DimensionInfo *)dimbuf;
         maxwidth=(dimension->StdOScan.MaxX-dimension->StdOScan.MinX)+1;
         maxheight=(dimension->StdOScan.MaxY-dimension->StdOScan.MinY)+1;
+        /* A datatype remaps the picture to the screen */
+        if (dt_ok && depth>dimension->MaxDepth) depth=dimension->MaxDepth;
         if (depth>dimension->MaxDepth) {
             retcode=IFFERR_BADMODE;
             goto endiff;
@@ -462,11 +482,14 @@ D(bug("extflag,viewmode(2) = %ld,%08lx\n",extflag,viewmode));
     else extflag=0;
 
     viewflags=0;
+#if !defined(__AROS__) || (AROS_FLAVOUR & AROS_FLAVOUR_BINCOMPAT)
+    /* Only the mode IDs of the Amiga chipset have these bits */
     if ((viewmode&SUPER_KEY)==SUPER_KEY) viewflags|=SUPERHIRES|HIRES;
     else if (viewmode&HIRES_KEY) viewflags|=HIRES;
     if (viewmode&LORESLACE_KEY) viewflags|=LACE;
     if (viewmode&HAM_KEY) viewflags|=HAM;
     if (viewmode&EXTRAHALFBRITE_KEY) viewflags|=EXTRA_HALFBRITE;
+#endif
 
     if (!extflag) {
         viewmode=viewflags;
